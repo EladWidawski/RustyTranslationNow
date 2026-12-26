@@ -13,28 +13,35 @@ pub struct Device {
     pub cable: bool,
 }
 
-pub fn is_cable(name: &str) -> bool {
+/// What Windows shows after its own part of the name, in brackets. Renaming a device does not change it.
+pub const CABLE_DRIVER: &str = "VB-Audio Virtual Cable";
+
+/// The driver decides, because the user may rename the device. The names that VB-CABLE
+/// installs with are a second way to know it.
+pub fn is_cable(name: &str, driver: &str) -> bool {
     let n = name.to_lowercase();
-    n.contains("cable input") || n.contains("cable output") || n.contains("cable in ")
+    let known = CABLE_DRIVER.to_lowercase();
+    driver.to_lowercase().contains(&known) || n.contains(&known)
+        || n.contains("cable input") || n.contains("cable output") || n.contains("cable in ")
 }
 
-fn name_of(d: &cpal::Device) -> String {
-    d.description().map(|x| x.name().to_string()).unwrap_or_default()
+fn name_of(d: &cpal::Device) -> (String, String) {
+    d.description().map(|x| (x.name().to_string(), x.driver().unwrap_or("").to_string())).unwrap_or_default()
 }
 
 fn find_all(input: bool) -> Vec<(cpal::Device, Device)> {
     let host = cpal::default_host();
     let default = if input { host.default_input_device() } else { host.default_output_device() };
-    let default = default.map(|d| name_of(&d)).unwrap_or_default();
+    let default = default.map(|d| name_of(&d).0).unwrap_or_default();
     let list: Vec<cpal::Device> = if input {
         host.input_devices().map(|d| d.collect()).unwrap_or_default()
     } else {
         host.output_devices().map(|d| d.collect()).unwrap_or_default()
     };
     list.into_iter().filter_map(|d| {
-        let name = name_of(&d);
+        let (name, driver) = name_of(&d);
         (!name.is_empty()).then(|| {
-            let info = Device { default: name == default, cable: is_cable(&name), name };
+            let info = Device { default: name == default, cable: is_cable(&name, &driver), name };
             (d, info)
         })
     }).collect()
@@ -45,31 +52,39 @@ pub fn list(input: bool) -> Vec<Device> {
 }
 
 /// Which device to use. An empty name means the default, but never the virtual cable:
-/// recording our own output would loop forever.
+/// recording our own output would loop forever, also when a settings file asks for it.
 pub fn choose(devices: &[Device], name: &str) -> Option<usize> {
     if !name.is_empty() {
-        return devices.iter().position(|d| d.name == name);
+        return devices.iter().position(|d| d.name == name && !d.cable);
     }
     devices.iter().position(|d| d.default && !d.cable).or_else(|| devices.iter().position(|d| !d.cable))
 }
 
 /// The side of VB-CABLE that apps play into; Discord records from the other side.
 pub fn cable_playback(devices: &[Device]) -> Option<usize> {
-    let has = |key: &str| devices.iter().position(|d| {
-        let n = d.name.to_lowercase();
-        n.contains(key) && !n.contains("16ch")
-    });
-    has("cable input").or_else(|| has("cable in "))
+    devices.iter().position(|d| d.cable && !d.name.to_lowercase().contains("16ch"))
 }
 
 pub fn cable_recording(devices: &[Device]) -> Option<usize> {
-    devices.iter().position(|d| d.name.to_lowercase().contains("cable output"))
+    devices.iter().position(|d| d.cable)
+}
+
+/// The output that calls hear: the chosen one, or the cable. A choice that was saved before
+/// the cable was renamed still means the cable.
+pub fn virtual_output(devices: &[Device], name: &str) -> Option<usize> {
+    if name.is_empty() {
+        return cable_playback(devices);
+    }
+    devices.iter().position(|d| d.name == name)
+        .or_else(|| is_cable(name, "").then(|| cable_playback(devices)).flatten())
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Want<'a> {
     Named(&'a str),
     Cable,
+    /// The output that calls hear.
+    Virtual(&'a str),
 }
 
 fn pick(input: bool, want: Want) -> Result<(cpal::Device, String)> {
@@ -79,9 +94,10 @@ fn pick(input: bool, want: Want) -> Result<(cpal::Device, String)> {
         Want::Named(n) => choose(&infos, n),
         Want::Cable if input => cable_recording(&infos),
         Want::Cable => cable_playback(&infos),
+        Want::Virtual(n) => virtual_output(&infos, n),
     };
     let missing = match (want, input) {
-        (Want::Cable, _) => "no_cable",
+        (Want::Cable | Want::Virtual(_), _) => "no_cable",
         (_, true) => "no_mic",
         _ => "no_output",
     };
@@ -203,7 +219,7 @@ mod tests {
     use super::*;
 
     fn dev(name: &str, default: bool) -> Device {
-        Device { name: name.into(), default, cable: is_cable(name) }
+        Device { name: name.into(), default, cable: is_cable(name, "") }
     }
 
     #[test]
@@ -215,5 +231,20 @@ mod tests {
         let d = [dev("Speakers", true), dev("CABLE In 16ch (VB-Audio)", false), dev("CABLE Input (VB-Audio)", false)];
         assert_eq!(cable_playback(&d), Some(2));
         assert_eq!(cable_playback(&d[..2]), None);
+    }
+
+    #[test]
+    fn finds_the_cable_after_it_was_renamed() {
+        let named = |name: &str, driver: &str| Device { name: name.into(), default: false, cable: is_cable(name, driver) };
+        let ins = [named("Rusty Mic", "VB-Audio Virtual Cable"), named("Microphone (USB)", "USB")];
+        assert_eq!((cable_recording(&ins), choose(&ins, ""), choose(&ins, "Rusty Mic")), (Some(0), Some(1), None));
+        let outs = [named("Speakers (USB)", "USB"), named("CABLE In 16ch", "VB-Audio Virtual Cable"),
+                    named("Rusty Cable (VB-Audio Virtual Cable)", "")];
+        assert_eq!(cable_playback(&outs), Some(2));
+        // Chosen by hand before the rename.
+        assert_eq!(virtual_output(&outs, "CABLE Input (VB-Audio Virtual Cable)"), Some(2));
+        assert_eq!(virtual_output(&outs, "Speakers (USB)"), Some(0));
+        assert_eq!(virtual_output(&outs, "gone"), None);
+        assert!(!is_cable("VoiceMeeter Input (VB-Audio VoiceMeeter VAIO)", "VB-Audio VoiceMeeter VAIO"));
     }
 }

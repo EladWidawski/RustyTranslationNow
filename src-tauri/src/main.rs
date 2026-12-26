@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![allow(non_snake_case)] // the program file has the name of the app
 //! The window, the tray icon and the commands the window can call.
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -8,13 +9,16 @@ use lt_core::engine::{self, Cloud};
 use lt_core::pipeline::{self, Out, Pipeline, Shared};
 use lt_core::settings::{self, Settings};
 use lt_core::transcript::Transcript;
-use lt_core::{audio, check, hotkeys, lang, local};
+use lt_core::{audio, check, fulltest, hotkeys, lang, local, rename};
 use serde_json::{json, Value};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
+
+/// For faults on any thread.
+static WINDOW: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
 
 struct App {
     shared: Arc<Shared>,
@@ -108,6 +112,11 @@ fn change(app: AppHandle, state: State<App>, patch: Value) -> Answer<Settings> {
             p.restart_engine();
         }
     }
+    if before.ui != now.ui {
+        if let (Some(tray), Ok(menu)) = (app.tray_by_id("main"), tray_menu(&app, &now.ui)) {
+            let _ = tray.set_menu(Some(menu));
+        }
+    }
     if before.overlay != now.overlay {
         show_overlay(&app, now.overlay);
     }
@@ -131,7 +140,7 @@ fn save_key(app: AppHandle, state: State<App>, engine: String, key: String) -> A
     let key = engine::clean_key(&key);
     let s = state.shared.settings.read().unwrap().clone();
     let target = if lang::target_code(&engine, &s.target).is_some() { s.target } else { "en".into() };
-    let (result, detail) = state.runtime.block_on(engine::verify(Cloud {
+    let (result, detail) = lt_core::wait(state.runtime.handle(), engine::verify(Cloud {
         engine: engine.clone(), key: key.clone(), source: s.source, target, echo: true, clone_voice: false, url: None }));
     // A key that could not be checked now (no network, quota used up) may still be right.
     if matches!(result.as_str(), "ok" | "network" | "quota") {
@@ -143,7 +152,9 @@ fn save_key(app: AppHandle, state: State<App>, engine: String, key: String) -> A
 
 #[tauri::command(async)]
 fn devices() -> Value {
-    json!({"inputs": audio::list(true), "outputs": audio::list(false)})
+    let inputs = audio::list(true);
+    let microphone = audio::cable_recording(&inputs).map(|i| inputs[i].name.clone());
+    json!({"inputs": inputs, "outputs": audio::list(false), "virtual_mic": microphone, "renamed": rename::renamed()})
 }
 
 #[tauri::command]
@@ -265,7 +276,7 @@ fn clear_text(state: State<App>) {
 fn save_text(app: AppHandle, state: State<App>, names: BTreeMap<String, String>) -> Answer<bool> {
     let text: String = state.transcript.lock().unwrap().lines.iter()
         .map(|l| format!("{}: {}\r\n", names.get(l.kind).map_or(l.kind, |n| n), l.text)).collect();
-    let Some(path) = app.dialog().file().set_file_name("LiveTranslate.txt").add_filter("Text", &["txt"]).blocking_save_file()
+    let Some(path) = app.dialog().file().set_file_name("RustyTranslationNow.txt").add_filter("Text", &["txt"]).blocking_save_file()
         else { return Ok(false) };
     std::fs::write(path.into_path().map_err(words)?, format!("\u{feff}{text}")).map_err(words)?;
     Ok(true)
@@ -299,6 +310,36 @@ fn check_computer(app: AppHandle, state: State<App>) -> Answer<()> {
     Ok(())
 }
 
+/// The recorded sentence, through the engine and the virtual microphone, and back.
+#[tauri::command(async)]
+fn full_check(app: AppHandle, state: State<App>) -> Answer<()> {
+    let _busy = Busy::take(&state)?;
+    let s = state.shared.settings.read().unwrap().clone();
+    let limit = s.daily_limit as f64 * 60.0;
+    if limit > 0.0 && settings::price(&s.engine).is_some() && state.shared.usage.lock().unwrap().of(&s.engine) >= limit {
+        return Err("limit".into());
+    }
+    let sent = fulltest::run(&s, &settings::key(&s.engine), state.runtime.handle(), &|i| {
+        if i.status == "fail" { log::warn!("full check: {} {} {}", i.id, i.why, i.info); }
+        tell(&app, "full", json!(i));
+    });
+    if sent > 0.0 {
+        let mut usage = state.shared.usage.lock().unwrap();
+        usage.add(&s.engine, sent);
+        usage.save();
+    }
+    Ok(())
+}
+
+/// Clear names for the virtual microphone, or its own names back.
+#[tauri::command(async)]
+fn rename_mic(state: State<App>, ours: bool) -> Answer<()> {
+    let _busy = Busy::take(&state)?;
+    let result = rename::change(ours).map_err(|e| format!("{e:#}"));
+    if let Err(e) = &result { log::error!("rename the microphone: {e}"); }
+    result
+}
+
 #[tauri::command(async)]
 fn check_local(state: State<App>) -> Vec<check::Item> {
     let root = state.shared.settings.read().unwrap().local_root();
@@ -310,7 +351,10 @@ fn choose_folder(app: AppHandle, state: State<App>) -> Answer<Value> {
     if let Some(f) = app.dialog().file().blocking_pick_folder() {
         let picked = f.into_path().map_err(words)?;
         // Always a folder of our own, because removing the engine deletes it.
-        let root = if picked.ends_with("LiveTranslate-Engine") { picked } else { picked.join("LiveTranslate-Engine") };
+        // The second name is from before version 2.1.
+        let own = ["RustyTranslationNow-Engine", "LiveTranslate-Engine"];
+        let root = if own.iter().any(|n| picked.ends_with(n)) { picked }
+                   else if picked.join(own[1]).exists() { picked.join(own[1]) } else { picked.join(own[0]) };
         change(app.clone(), app.state(), json!({"local_dir": root}))?;
     }
     let root = state.shared.settings.read().unwrap().local_root();
@@ -393,7 +437,11 @@ fn wav(data: &[i16], rate: u32) -> Vec<u8> {
 #[tauri::command(async)]
 fn delete_voice(app: AppHandle, state: State<App>) -> Answer<Settings> {
     let path = state.shared.settings.read().unwrap().voice_sample.clone();
-    if !path.is_empty() { let _ = std::fs::remove_file(path); }
+    // Never say that a recording of someone's voice is gone while it is still on the disk.
+    match std::fs::remove_file(&path) {
+        Err(e) if !path.is_empty() && e.kind() != std::io::ErrorKind::NotFound => return Err(format!("voice_file: {e}")),
+        _ => {}
+    }
     change(app.clone(), app.state(), json!({"voice_sample": ""}))
 }
 
@@ -405,9 +453,15 @@ fn save_profile(app: AppHandle, state: State<App>, name: String) -> Answer<Setti
     change(app.clone(), app.state(), json!({"profiles": all}))
 }
 
-/// Only addresses from this list can be opened.
+#[tauri::command(async)]
+fn copy(text: String) -> Answer<()> {
+    lt_core::clipboard::copy(&text).map_err(|e| { log::error!("copy: {e}"); words(e) })
+}
+
+/// Only addresses from this list can be opened. The window always gets the address back,
+/// so that it can show it when the browser stays hidden or does not open.
 #[tauri::command]
-fn open(app: AppHandle, name: String) -> Answer<()> {
+fn open(app: AppHandle, name: String) -> Answer<Value> {
     let url = match name.as_str() {
         "gemini" => "https://aistudio.google.com/apikey",
         "openai" => "https://platform.openai.com/api-keys",
@@ -418,7 +472,9 @@ fn open(app: AppHandle, name: String) -> Answer<()> {
         "privacy" => "ms-settings:privacy-microphone",
         _ => return Err("link".into()),
     };
-    app.opener().open_url(url, None::<&str>).map_err(words)
+    let result = app.opener().open_url(url, None::<&str>);
+    if let Err(e) = &result { log::error!("open {url}: {e}"); }
+    Ok(json!({"url": url, "opened": result.is_ok(), "detail": result.err().map(words).unwrap_or_default()}))
 }
 
 // ---- windows -----------------------------------------------------------------------------
@@ -431,7 +487,7 @@ fn show_main(app: &AppHandle) {
         return;
     }
     let made = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-        .title("LiveTranslate").inner_size(1040.0, 720.0).min_inner_size(760.0, 560.0).center().build();
+        .title(settings::NAME).inner_size(1040.0, 720.0).min_inner_size(760.0, 560.0).center().build();
     if let Err(e) = made { log::error!("window: {e}"); }
 }
 
@@ -442,7 +498,7 @@ fn show_overlay(app: &AppHandle, on: bool) {
     }
     if !on { return; }
     let made = WebviewWindowBuilder::new(app, "overlay", WebviewUrl::App("overlay.html".into()))
-        .title("LiveTranslate").inner_size(820.0, 190.0).transparent(true).decorations(false).shadow(false)
+        .title(settings::NAME).inner_size(820.0, 190.0).transparent(true).decorations(false).shadow(false)
         .always_on_top(true).skip_taskbar(true).focused(false).resizable(true).build();
     match made {
         Ok(w) => if let Ok(Some(m)) = w.primary_monitor() {
@@ -455,13 +511,23 @@ fn show_overlay(app: &AppHandle, on: bool) {
     }
 }
 
-fn tray(app: &AppHandle, hebrew: bool) -> tauri::Result<()> {
-    let t = |he: &'static str, en: &'static str| if hebrew { he } else { en };
-    let show = MenuItem::with_id(app, "show", t("פתיחה", "Open"), true, None::<&str>)?;
-    let run = MenuItem::with_id(app, "run", t("התחלה / עצירה", "Start / stop"), true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", t("יציאה", "Quit"), true, None::<&str>)?;
-    TrayIconBuilder::new().icon(app.default_window_icon().unwrap().clone()).tooltip("LiveTranslate")
-        .menu(&Menu::with_items(app, &[&show, &run, &quit])?).show_menu_on_left_click(false)
+fn tray_menu(app: &AppHandle, ui: &str) -> tauri::Result<Menu<tauri::Wry>> {
+    let words = match ui {
+        "he" => ["פתיחה", "התחלה / עצירה", "יציאה"],
+        "de" => ["Öffnen", "Start / Stopp", "Beenden"],
+        "ja" => ["開く", "開始 / 停止", "終了"],
+        "pl" => ["Otwórz", "Start / stop", "Zakończ"],
+        "ru" => ["Открыть", "Старт / стоп", "Выход"],
+        "uk" => ["Відкрити", "Старт / стоп", "Вийти"],
+        _ => ["Open", "Start / stop", "Quit"],
+    };
+    let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
+    Menu::with_items(app, &[&item("show", words[0])?, &item("run", words[1])?, &item("quit", words[2])?])
+}
+
+fn tray(app: &AppHandle, ui: &str) -> tauri::Result<()> {
+    TrayIconBuilder::with_id("main").icon(app.default_window_icon().unwrap().clone()).tooltip(settings::NAME)
+        .menu(&tray_menu(app, ui)?).show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id().as_ref() {
             "show" => show_main(app),
             "run" => {
@@ -481,16 +547,32 @@ fn tray(app: &AppHandle, hebrew: bool) -> tauri::Result<()> {
 }
 
 fn main() {
+    let arguments: Vec<String> = std::env::args().collect();
+    if arguments.get(1).is_some_and(|a| a == rename::ARGUMENT) {
+        std::process::exit(rename::main(arguments.get(2).is_some_and(|a| a == "on")));
+    }
     let log_path = settings::dir().join("app.log");
     if std::fs::metadata(&log_path).is_ok_and(|m| m.len() > 1_000_000) {
         let _ = std::fs::remove_file(&log_path);
     }
     if let Ok(file) = std::fs::OpenOptions::new().create(true).append(true).open(&log_path) {
-        let config = simplelog::ConfigBuilder::new().add_filter_allow_str("lt_core").add_filter_allow_str("livetranslate").build();
+        let config = simplelog::ConfigBuilder::new().add_filter_allow_str("lt_core").add_filter_allow_str("RustyTranslationNow").build();
         let _ = simplelog::WriteLogger::init(log::LevelFilter::Info, config, file);
     }
+    // A fault inside the program is written down and shown, never swallowed.
+    std::panic::set_hook(Box::new(|info| {
+        log::error!("fault: {info}");
+        if let Some(app) = WINDOW.get() {
+            tell(app, "error", json!({"code": "fault", "detail": info.to_string(), "incoming": true}));
+        }
+    }));
+    match settings::take_over() {
+        Ok(true) => log::info!("settings of LiveTranslate were copied"),
+        Ok(false) => {}
+        Err(e) => log::error!("settings of LiveTranslate were not copied: {e:#}"),
+    }
     let s = Settings::load();
-    let hebrew = s.ui == "he";
+    let ui = s.ui.clone();
     let keys: hotkeys::Bindings = Arc::new(Mutex::new(s.hotkeys.clone()));
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("runtime");
     let state = App { shared: Shared::new(s), pipeline: Mutex::new(None), transcript: Default::default(),
@@ -503,11 +585,12 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(state)
         .invoke_handler(tauri::generate_handler![load, change, save_key, devices, levels, usage, start, stop, set_mode,
-            clear_text, save_text, check_computer, check_local, choose_folder, install_local, cancel_install,
-            remove_local, record_voice, delete_voice, save_profile, open])
+            clear_text, save_text, check_computer, full_check, rename_mic, check_local, choose_folder, install_local, cancel_install,
+            remove_local, record_voice, delete_voice, save_profile, open, copy])
         .setup(move |app| {
             let handle = app.handle().clone();
-            tray(&handle, hebrew)?;
+            let _ = WINDOW.set(handle.clone());
+            tray(&handle, &ui)?;
             show_main(&handle);
             if handle.state::<App>().shared.settings.read().unwrap().overlay {
                 show_overlay(&handle, true);

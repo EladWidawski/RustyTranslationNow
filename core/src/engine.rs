@@ -261,7 +261,7 @@ pub async fn run(cloud: Cloud, mut audio: mpsc::Receiver<Vec<i16>>, mut stop: wa
             End::Stopped => return,
             End::Renew => failures = 0,
             End::Error(detail) => {
-                let detail = detail.replace(&cloud.key, "[key]");
+                let detail = hide_keys(&detail.replace(&cloud.key, "[key]"));
                 let kind = classify(&detail);
                 log::warn!("{} session ended ({kind}): {detail}", cloud.engine);
                 if kind == "model" && models.len() > 1 {
@@ -358,6 +358,11 @@ async fn session(cloud: &Cloud, model: &str, audio: &mut mpsc::Receiver<Vec<i16>
 /// What a copy may add around a key: spaces, line breaks, quotes, invisible marks.
 pub fn clean_key(text: &str) -> String {
     text.chars().filter(|c| c.is_ascii_graphic() && !"\"'`".contains(*c)).collect()
+}
+
+/// Services repeat a refused key, partly hidden. Even a part of it does not belong in a log.
+fn hide_keys(text: &str) -> String {
+    regex_lite::Regex::new(r"[\w.-]*\*{3,}[\w.*-]*|\b(?:sk-|AIza|AQ\.)[\w-]{6,}").unwrap().replace_all(text, "[key]").into_owned()
 }
 
 /// Key lists show a shortened key, and copying that text gives an unusable one.

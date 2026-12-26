@@ -209,8 +209,7 @@ struct Devices {
 impl Devices {
     fn open(s: &Settings) -> Result<Self> {
         let mic = Input::open(Want::Named(&s.mic))?;
-        let want = if s.virtual_out.is_empty() { Want::Cable } else { Want::Named(&s.virtual_out) };
-        let out = Output::open(want).map_err(|e| if e.to_string() == "no_output" { anyhow!("no_cable") } else { e })?;
+        let out = Output::open(Want::Virtual(&s.virtual_out))?;
         let monitor = if s.monitor {
             let m = Output::open(Want::Named(&s.headphones))?;
             (m.name != out.name).then(|| { let r = m.rate; (m, Resampler::new(RATE, r)) })
@@ -269,7 +268,7 @@ impl Worker {
         }
         lang::target_code(&self.s.engine, target).ok_or_else(|| anyhow!("language"))?;
         Ok(Cloud { engine: self.s.engine.clone(), key, source: source.into(), target: target.into(), echo,
-                   clone_voice: self.s.clone_voice, url: if cfg!(debug_assertions) { std::env::var("LIVETRANSLATE_TEST_URL").ok() } else { None } })
+                   clone_voice: self.s.clone_voice, url: if cfg!(debug_assertions) { std::env::var("RUSTYTRANSLATIONNOW_TEST_URL").ok() } else { None } })
     }
 
     fn start_engine(&mut self) -> Result<()> {

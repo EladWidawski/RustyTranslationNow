@@ -14,5 +14,5 @@ window.__TAURI__.event.listen("lt", ({ payload: { kind, data } }) => {
 });
 window.__TAURI__.core.invoke("load").then(a => {
   size(a.settings);
-  show("target", WORDS.cap_hint[a.settings.ui === "en" ? 1 : 0], 6);
+  show("target", sentence(a.settings.ui, "cap_hint"), 6);
 });

@@ -2,9 +2,10 @@
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const $ = (q, from = document) => from.querySelector(q);
-let A = {}, S = {}, tab = "engine", running = false, status = "stopped", checks = [], checking = false, install = null, recording = false;
+let A = {}, S = {}, tab = "engine", running = false, status = "stopped", checks = [], checking = false, full = [], fullOn = false, install = null, recording = false;
 
-const t = (key, value) => (WORDS[key]?.[S.ui === "en" ? 1 : 0] ?? key).replace("{}", value ?? "");
+const t = (key, value) => (sentence(S.ui, key) ?? key).replace("{}", value ?? "");
+let devs = { inputs: [], outputs: [] }, hardware = null;
 const lang = code => A.langs.find(l => l.code === code) ?? A.langs[0];
 
 /** el("button", {class: "do", onclick}, "text", child) */
@@ -27,6 +28,17 @@ async function change(patch) {
 async function attempt(work) {
   try { return await work(); } catch (e) { fail(String(e)); }
 }
+// The last net: a call that nobody waited for still has to tell the user that it failed.
+addEventListener("unhandledrejection", e => { e.preventDefault(); fail(String(e.reason)); });
+
+/** Shows that a button works until its task ends, and ignores more presses meanwhile. */
+const pressed = work => async e => {
+  const b = e.currentTarget;
+  if (b.getAttribute("aria-busy") === "true") return;
+  b.setAttribute("aria-busy", "true");
+  await attempt(() => work(e));
+  b.removeAttribute("aria-busy");
+};
 
 // ---- messages -------------------------------------------------------------------------
 let toastTimer;
@@ -52,12 +64,24 @@ function fail(raw, detail = "") {
     place && { text: t("open_settings"), go: () => openSettings(place) });
 }
 
+/** Opens a page or a Windows settings screen. The address is always shown, because the browser may be hidden behind. */
+async function openLink(name) {
+  const r = await invoke("open", { name });
+  const web = r.url.startsWith("https:"), address = `\u2066${r.url}\u2069`;
+  const text = r.opened ? (web ? `${t("link_ok")}\n${address}` : t("link_windows")) : `${t("link_failed")}\n${address}\n${r.detail}`;
+  toast(text, web || !r.opened ? { text: t("copy"), go: () => copy(r.url) } : null);
+}
+async function copy(text) {
+  try { await invoke("copy", { text }); toast(t("copied")); }
+  catch { toast(`${t("copy_failed")}\n\u2066${text}\u2069`); }
+}
+
 // ---- conversation ---------------------------------------------------------------------
 const boxes = { source: "#said", target: "#heard", incoming: "#friends .speech" };
 function hints() {
   for (const [kind, key] of [["source", "hint_me"], ["target", "hint_them"]]) {
     const box = $(boxes[kind]);
-    if (!box.children.length || $(".hint", box)) box.replaceChildren(el("p", { class: "hint" }, t(key)));
+    if (!box.children.length || $(".hint", box)) box.replaceChildren(el("p", { class: "hint" }, t(key, devs.virtual_mic?.replace(/ \(.*/, "") ?? "CABLE Output")));
   }
 }
 function showLine(line) {
@@ -127,7 +151,7 @@ function drawLangs() {
   // Any engine can be spoken to in many languages; only the target has to be supported.
   const usable = A.langs.filter(l => picking === "source" || l.engines.includes(S.engine));
   const found = usable.filter(l => [l.native, l.en, l.he, l.code].some(n => n.toLowerCase().includes(q)));
-  const cell = l => el("button", { "aria-pressed": String(S[picking] === l.code), title: S.ui === "en" ? l.en : l.he,
+  const cell = l => el("button", { "aria-pressed": String(S[picking] === l.code), title: S.ui === "he" ? l.he : l.en,
     onclick: () => { $("#picker").close(); attempt(() => change({ [picking]: l.code })); } }, flag(l), l.native);
   const box = $("#langs");
   box.replaceChildren();
@@ -140,6 +164,7 @@ function drawLangs() {
 // ---- voice ribbon ---------------------------------------------------------------------
 const history = { mic: new Float32Array(90), out: new Float32Array(90) };
 let lastLevels = 0, still = 0;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
 async function ribbon(now) {
   requestAnimationFrame(ribbon);
   if (document.hidden || $("#talk").hidden || now - lastLevels < 33) return;
@@ -147,7 +172,10 @@ async function ribbon(now) {
   let mic = -100, out = -100;
   if (running) [mic, out] = await invoke("levels");
   const size = v => Math.max(0, Math.min(1, (v + 58) / 50));
-  for (const [k, v] of [["mic", mic], ["out", out]]) { history[k].copyWithin(1, 0); history[k][0] = size(v); }
+  // While connecting or loading, one slow ripple crosses from my side to theirs.
+  const waiting = status !== "ready" && status !== "stopped" && !calm.matches;
+  const ripple = shift => waiting ? 0.05 + 0.13 * Math.max(0, Math.sin(now / 520 - shift)) ** 2 : 0;
+  for (const [k, v, shift] of [["mic", mic, 0], ["out", out, 1.6]]) { history[k].copyWithin(1, 0); history[k][0] = Math.max(size(v), ripple(shift)); }
   // Nothing moves, so nothing is drawn.
   still = history.mic.some(v => v) || history.out.some(v => v) ? 0 : still + 1;
   if (still < 3) drawRibbon();
@@ -183,7 +211,7 @@ function openSettings(name = tab) {
 }
 const section = (title, ...kids) => el("section", {}, title && el("h2", {}, title), ...kids);
 const note = text => el("p", { class: "quiet" }, text);
-const button = (text, onclick, main, disabled) => el("button", { class: "do" + (main ? " main" : ""), onclick, disabled }, text);
+const button = (text, onclick, main, disabled) => el("button", { class: "do" + (main ? " main" : ""), onclick: pressed(onclick), disabled }, text);
 const field = (text, control, small) => el("label", { class: "row" }, el("span", {}, text), control, small && el("small", {}, small));
 const tick = (text, key) => el("label", { class: "check" }, el("input", { type: "checkbox", checked: S[key],
   onchange: e => attempt(() => change({ [key]: e.target.checked })) }), text);
@@ -200,11 +228,12 @@ function slider(key, low, high, show, scale = 1) {
   return el("span", { class: "slide" }, input, out);
 }
 
-let devs = { inputs: [], outputs: [] }, hardware = null;
-async function loadDevices() { devs = await invoke("devices"); if (tab === "sound") drawSettings(); }
+async function loadDevices() { devs = await invoke("devices"); hints(); if (tab === "sound") drawSettings(); }
 async function loadLocal() { hardware = await invoke("check_local"); if (tab === "engine") drawSettings(); }
 
 const keyText = {}, keyNote = {};
+// How the keys of each service begin. Only a hint after a refusal: services change this.
+const KEY_STARTS = { gemini: ["AQ.", "AIza"], openai: ["sk-"] };
 function keyBox(name) {
   const input = el("input", { type: "password", autocomplete: "off", spellcheck: "false", "aria-label": t("key_ph"),
     placeholder: A.keys[name] ? t("key_saved") : t("key_ph"), oninput: e => { keyText[name] = e.target.value; } });
@@ -212,17 +241,26 @@ function keyBox(name) {
   const save = async key => {
     keyNote[name] = ["quiet", t("checking")];
     drawSettings();
-    const r = await attempt(() => invoke("save_key", { engine: name, key })) ?? { result: "network" };
-    if (r.result !== "cut") delete keyText[name];
+    const r = await invoke("save_key", { engine: name, key }).catch(e => ({ result: "unsaved", detail: String(e) }));
+    const starts = KEY_STARTS[name];
+    if (r.result === "auth" && starts && !starts.some(s => key.trim().startsWith(s))) r.result = "shape";
+    if (["ok", "removed", "network", "quota"].includes(r.result)) delete keyText[name];
     keyNote[name] = [{ ok: "ok", removed: "quiet", network: "warnc", quota: "warnc" }[r.result] ?? "badc",
-      t("key_" + r.result) + (r.detail ? " " + r.detail.slice(0, 220) : "")];
+      t("key_" + r.result, starts?.join(" / ")) + (r.detail ? " " + r.detail.slice(0, 220) : "")];
     drawSettings();
   };
+  const submit = () => {
+    if (keyText[name]?.trim()) return save(keyText[name]);
+    keyNote[name] = ["warnc", t(A.keys[name] ? "key_empty_saved" : "key_empty")];
+    drawSettings();
+    $(".keyrow input")?.focus();
+  };
+  input.onkeydown = e => { if (e.key === "Enter") submit(); };
   return el("div", { class: "more" },
-    el("div", { class: "keyrow" }, input, button(t("key_save"), () => keyText[name]?.trim() && save(keyText[name]), true),
-      button(t("key_get"), () => invoke("open", { name }))),
+    el("div", { class: "keyrow" }, input, button(t("key_save"), submit, true),
+      button(t("key_get"), () => openLink(name))),
     keyNote[name] && el("p", { class: keyNote[name][0], role: "status" }, keyNote[name][1]),
-    A.keys[name] && el("button", { class: "ghost", onclick: () => save("") }, t("key_remove")));
+    A.keys[name] && el("button", { class: "ghost", onclick: pressed(() => save("")) }, t("key_remove")));
 }
 function localBox() {
   const done = A.installed;
@@ -232,7 +270,8 @@ function localBox() {
     try { await invoke("install_local"); }
     catch (e) {
       const code = String(e);
-      if (!code.includes("cancelled")) toast(WORDS[code] ? t(code) : `${t("install_failed")}\n${code.slice(0, 300)}`);
+      if (code.includes("cancelled")) toast(t("install_cancelled"));
+      else toast(WORDS[code] ? t(code) : `${t("install_failed")}\n${code.slice(0, 300)}`);
     }
     install = null;
     await reload();
@@ -250,7 +289,7 @@ function localBox() {
     el("div", { class: "row" }, el("span", {}, t("folder")), el("div", { class: "line" }, el("code", {}, A.local_root), button(t("folder_pick"), pick, false, !!install))),
     note(done ? "" : t("install_note")),
     install
-      ? el("div", {}, el("progress", { max: 100, value: install.percent }), el("p", { class: "quiet" }, el("code", {}, install.text)), button(t("cancel"), () => invoke("cancel_install")))
+      ? el("div", {}, el("progress", { max: 100, value: install.percent }), el("p", { class: "quiet" }, el("code", {}, install.text)), button(t(install.stopping ? "stopping" : "cancel"), async () => { install.stopping = true; await invoke("cancel_install"); drawSettings(); }, false, install.stopping))
       : el("div", { class: "line" }, done && el("b", { class: "ok" }, t("installed")), button(t(done ? "reinstall" : "install"), run, !done), done && button(t("uninstall"), remove)));
 }
 
@@ -290,6 +329,8 @@ const PANELS = {
         field(t("mic"), pick("mic", real(devs.inputs), t("auto"))),
         field(t("cable"), pick("virtual_out", devs.outputs, t("auto_cable"))),
         field(t("phones"), pick("headphones", real(devs.outputs), t("auto")))),
+      devs.renamed != null && section(t("ren"), note(t("ren_note")), el("div", { class: "line" }, el("b", {}, devs.virtual_mic ?? ""),
+        button(t(devs.renamed ? "ren_back" : "ren_go"), async () => { await invoke("rename_mic", { ours: !devs.renamed }); toast(t("ren_ok")); await loadDevices(); }))),
       section(null, tick(t("denoise"), "denoise"), field(t("gate"), slider("gate_db", -75, -20, v => `\u2066${v} dB\u2069`), t("gate_note"))),
       section(null, field(t("out_vol"), slider("output_volume", 0, 200, percent, 100)), field(t("mon_vol"), slider("monitor_volume", 0, 150, percent, 100)),
         field(t("orig"), slider("original_mix", 0, 60, percent, 100)))];
@@ -301,30 +342,34 @@ const PANELS = {
   },
   view() {
     return [section(null,
-      field(t("ui"), select([["he", "עברית"], ["en", "English"]], S.ui, v => change({ ui: v }))),
+      el("div", { class: "row" }, el("span", {}, t("ui")), el("div", { class: "uis", role: "radiogroup" }, ...UI_LANGS.map(([code, name, f]) =>
+        el("button", { role: "radio", "aria-checked": String(S.ui === code), onclick: pressed(() => change({ ui: code })) }, flag({ flag: f }), name)))),
       field(t("theme"), select(["auto", "light", "dark"].map(v => [v, t("th_" + v)]), S.theme, v => change({ theme: v }))),
       field(t("cap_size"), slider("overlay_size", 14, 44, v => v)))];
   },
   more() {
     const name = el("input", { type: "text", placeholder: t("prof_name"), maxlength: 40 });
-    const save = async () => { if (!name.value.trim()) return name.focus(); S = await invoke("save_profile", { name: name.value.trim() }); drawSettings(); };
-    const drop = k => { const p = { ...S.profiles }; delete p[k]; change({ profiles: p }); };
+    const save = async () => { if (!name.value.trim()) { name.focus(); return toast(t("prof_empty")); } S = await invoke("save_profile", { name: name.value.trim() }); drawSettings(); toast(t("saved")); };
+    const drop = async k => { const p = { ...S.profiles }; delete p[k]; await change({ profiles: p }); toast(t("prof_gone", `\u2068${k}\u2069`)); };
     const names = Object.fromEntries(["source", "target", "incoming"].map(k => [k, t("n_" + k)]));
     return [section(t("profiles"), note(t("profiles_note")),
-        ...Object.keys(S.profiles).map(k => el("div", { class: "row" }, el("b", {}, k), el("div", { class: "line" }, button(t("use"), () => attempt(() => change(S.profiles[k])), true), button(t("del"), () => drop(k))))),
+        ...Object.keys(S.profiles).map(k => el("div", { class: "row" }, el("b", {}, k), el("div", { class: "line" }, button(t("use"), async () => { await change(S.profiles[k]); toast(t("prof_on", `\u2068${k}\u2069`)); }, true), button(t("del"), () => drop(k))))),
         el("div", { class: "row" }, name, el("div", {}, button(t("prof_save"), save)))),
       section(t("text"), el("div", { class: "line" }, button(t("text_save"), async () => {
         if (!$("[data-id]")) return toast(t("text_none"));
-        if (await attempt(() => invoke("save_text", { names }))) toast(t("saved"));
-      }), button(t("text_clear"), async () => { await invoke("clear_text"); Object.values(boxes).forEach(b => $(b).replaceChildren()); hints(); toast(t("saved")); }))),
-      section(null, note(`LiveTranslate ${A.version}`))];
+        if (await invoke("save_text", { names })) toast(t("saved"));
+      }), button(t("text_clear"), async () => { await invoke("clear_text"); Object.values(boxes).forEach(b => $(b).replaceChildren()); hints(); toast(t("text_cleared")); }))),
+      section(null, note(`RustyTranslationNow ${A.version}`))];
   },
   check() {
     const app = checks.filter(i => i.scope === "app"), local = checks.filter(i => i.scope === "local");
-    const bad = app.some(i => i.status === "fail");
+    const bad = app.some(i => i.status === "fail"), fullBad = full.some(i => i.status !== "ok");
     return [section(null, note(t("check_intro")), el("div", { class: "line" }, button(t(checking ? "checking" : "check_go"), runCheck, true, checking),
         !checking && app.length > 0 && el("b", { class: bad ? "badc" : "ok" }, t(bad ? "check_bad" : "check_ok")))),
-      app.length > 0 && section(null, ...app.map(result)), local.length > 0 && section(t("check_local"), ...local.map(result))];
+      app.length > 0 && section(null, ...app.map(result)),
+      section(t("full"), note(t("full_intro")), el("div", { class: "line" }, button(t("full_go"), runFull, true, checking),
+        !fullOn && full.length > 0 && el("b", { class: fullBad ? "badc" : "ok" }, t(fullBad ? "full_bad" : "full_ok"))), ...full.map(fullResult)),
+      local.length > 0 && section(t("check_local"), ...local.map(result))];
   },
 };
 const FIX = { cable: "cable", mic: "privacy", speaker: "sound", loop: "sound", key: "key", gpu: "driver" };
@@ -335,7 +380,28 @@ function result(i) {
   const fix = i.status === "ok" || (i.id === "gpu" && i.why !== "driver") ? null : FIX[i.id];
   return el("div", { class: "result" }, el("i", { class: color }, mark), el("b", {}, t("c_" + i.id)),
     el("span", {}, [why && t(why), i.info && `\u2068${i.info}\u2069`].filter(Boolean).join(" ")),
-    fix && button(t("fix_" + fix), () => fix === "key" ? openSettings("engine") : invoke("open", { name: fix })));
+    fix && button(t("fix_" + fix), () => fix === "key" ? openSettings("engine") : openLink(fix)));
+}
+const FULL_FIX = { none: "cable", silent: "sound", error: "sound", other: null, mixed: null };
+function fullResult(i) {
+  const [mark, color] = { ok: ["✓", "ok"], warn: ["!", "warnc"], fail: ["✕", "badc"], skip: ["–", "quiet"], run: ["", "spin"], wait: ["", ""] }[i.status];
+  const key = i.status === "run" ? "f_run" : i.why === "missing" ? "key_missing" : ["f_", "e_"].map(p => p + i.why).find(k => WORDS[k]);
+  const text = key && t(key, i.info), info = i.info && !(key && WORDS[key][1].includes("{}")) && `\u2068${i.info}\u2069`;
+  const engine = i.status === "fail" && i.id !== "f_cable", fix = i.status === "fail" && FULL_FIX[i.why];
+  return el("div", { class: "result" }, el("i", { class: color }, mark), el("b", {}, t("c_" + i.id)), el("span", {}, [text, info].filter(Boolean).join(" ")),
+    engine ? button(t("open_settings"), () => openSettings("engine")) : fix && button(t("fix_" + fix), () => openLink(fix)));
+}
+/** A sentence through the whole chain. Only a paid engine asks first. */
+async function runFull() {
+  const price = { openai: 0.034, palabra: 0.04 }[S.engine];
+  if (price && A.keys[S.engine] && !await ask(t("full_cost"), `$${(price / 2).toFixed(2)}`, t("full_yes"))) return;
+  full = ["f_connect", "f_heard", "f_said", "f_voice", "f_cable"].map(id => ({ id, status: "wait" }));
+  fullOn = checking = true;
+  drawSettings();
+  const done = await attempt(async () => { await invoke("full_check"); return true; });
+  if (!done) full = [];
+  fullOn = checking = false;
+  drawSettings();
 }
 async function runCheck() {
   checks = []; checking = true;
@@ -436,8 +502,9 @@ const ON = {
   line: showLine,
   latency(v) { $("#latency").textContent = t("delay", v.toFixed(1)); },
   error(e) { fail(e.code, e.detail); },
+  full(i) { full = full.map(f => f.id === i.id ? i : f); if (tab === "check") drawSettings(); },
   check(i) { checks.push(i); if (tab === "check") drawSettings(); },
-  install(p) { if (install) { install = { percent: Math.max(install.percent, p.percent), text: p.text }; drawSettings(); } },
+  install(p) { if (install) { install = { ...install, percent: Math.max(install.percent, p.percent), text: p.text }; drawSettings(); } },
 };
 (async () => {
   await listen("lt", e => ON[e.payload.kind]?.(e.payload.data));
@@ -463,4 +530,5 @@ const ON = {
   usage();
   setInterval(usage, 5000);
   if (!S.welcomed) openSettings("check");
+  loadDevices();
 })();

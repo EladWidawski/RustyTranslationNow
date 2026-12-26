@@ -23,7 +23,7 @@
 <h3 align="center">Mów w swoim języku, a na Discordzie, Zoomie lub w grze usłyszą Cię w swoim.</h3>
 <p align="center">Bezpłatnie do użytku osobistego, dla Windows 10 i 11. Aplikacja działa na Twoim komputerze, bez naszego serwera pośrodku.</p>
 
-<p align="center"><img src="../../docs/screenshot.png" alt="LiveTranslate" width="820"></p>
+<p align="center"><img src="../../docs/screenshot.png" alt="RustyTranslationNow" width="820"></p>
 
 ## ⚡ Jak to działa
 
@@ -49,11 +49,11 @@ flowchart LR
 
 ## 🚀 Instalacja
 
-1. Pobierz instalator z [**Releases**](../../../../releases) i uruchom go. Aplikacja nazywa się **LiveTranslate**.
+1. Pobierz instalator z [**Releases**](../../../../releases) i uruchom go. Aplikacja nazywa się **RustyTranslationNow**.
 2. Zainstaluj jako administrator bezpłatny wirtualny mikrofon [**VB-CABLE**](https://vb-audio.com/Cable/) i uruchom komputer ponownie.
 3. Otwórz **Settings > Engine**, wybierz silnik i wklej jego klucz.
 4. Otwórz **Computer check**. Test sprawdzi wszystko, czego potrzebuje aplikacja, i powie, co naprawić.
-5. W Discordzie otwórz **Ustawienia > Głos i wideo > Urządzenie wejściowe** i wybierz **CABLE Output**. Wyłącz tam tłumienie szumów.
+5. W Discordzie otwórz **Ustawienia > Głos i wideo > Urządzenie wejściowe** i wybierz **CABLE Output** (**Rusty Mic**). Wyłącz tam tłumienie szumów.
 
 > [!WARNING]
 > Instalator nie ma podpisu cyfrowego, więc Windows może wyświetlić ostrzeżenie. Wybierz **Więcej informacji**, a potem **Uruchom mimo to**. Plik można sprawdzić za pomocą `SHA256SUMS.txt`.

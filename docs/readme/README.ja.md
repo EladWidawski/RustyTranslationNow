@@ -23,7 +23,7 @@
 <h3 align="center">自分の言語で話すだけ。Discord、Zoom、ゲームの相手には相手の言語で届きます。</h3>
 <p align="center">個人利用は無料。Windows 10 / 11 対応。お使いのパソコン上で動作し、当方のサーバーは経由しません。</p>
 
-<p align="center"><img src="../../docs/screenshot.png" alt="LiveTranslate" width="820"></p>
+<p align="center"><img src="../../docs/screenshot.png" alt="RustyTranslationNow" width="820"></p>
 
 ## ⚡ 仕組み
 
@@ -49,11 +49,11 @@ flowchart LR
 
 ## 🚀 インストール
 
-1. [**Releases**](../../../../releases) からインストーラーをダウンロードして実行します。アプリ名は **LiveTranslate** です。
+1. [**Releases**](../../../../releases) からインストーラーをダウンロードして実行します。アプリ名は **RustyTranslationNow** です。
 2. 無料の仮想マイク [**VB-CABLE**](https://vb-audio.com/Cable/) を管理者としてインストールし、再起動します。
 3. **Settings > Engine** を開き、エンジンを選んでキーを貼り付けます。
 4. **Computer check** を開きます。必要なものをすべて確認し、直すべき点を示します。
-5. Discord で **設定 > 音声・ビデオ > 入力デバイス** を開き、**CABLE Output** を選びます。そこのノイズ抑制はオフにします。
+5. Discord で **設定 > 音声・ビデオ > 入力デバイス** を開き、**CABLE Output** (**Rusty Mic**) を選びます。そこのノイズ抑制はオフにします。
 
 > [!WARNING]
 > インストーラーにはコード署名がないため、Windows が警告を表示する場合があります。**詳細情報**、**実行** の順に選んでください。`SHA256SUMS.txt` でファイルを検証できます。

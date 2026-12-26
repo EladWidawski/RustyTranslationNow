@@ -23,7 +23,7 @@
 <h3 align="center">Sprich deine Sprache, und auf Discord, Zoom oder im Spiel hört man dich in der eigenen.</h3>
 <p align="center">Kostenlos für den privaten Gebrauch, für Windows 10 und 11. Die App läuft auf deinem Computer, ohne einen Server von uns dazwischen.</p>
 
-<p align="center"><img src="../../docs/screenshot.png" alt="LiveTranslate" width="820"></p>
+<p align="center"><img src="../../docs/screenshot.png" alt="RustyTranslationNow" width="820"></p>
 
 ## ⚡ So funktioniert es
 
@@ -49,11 +49,11 @@ flowchart LR
 
 ## 🚀 Installation
 
-1. Lade das Installationsprogramm unter [**Releases**](../../../../releases) herunter und starte es. Die App heißt **LiveTranslate**.
+1. Lade das Installationsprogramm unter [**Releases**](../../../../releases) herunter und starte es. Die App heißt **RustyTranslationNow**.
 2. Installiere das kostenlose virtuelle Mikrofon [**VB-CABLE**](https://vb-audio.com/Cable/) als Administrator und starte neu.
 3. Öffne **Settings > Engine**, wähle eine Engine und füge ihren Schlüssel ein.
 4. Öffne **Computer check**. Die Prüfung testet alles Nötige und sagt, was zu beheben ist.
-5. Öffne in Discord **Einstellungen > Sprache & Video > Eingabegerät** und wähle **CABLE Output**. Schalte dort die Rauschunterdrückung aus.
+5. Öffne in Discord **Einstellungen > Sprache & Video > Eingabegerät** und wähle **CABLE Output** (**Rusty Mic**). Schalte dort die Rauschunterdrückung aus.
 
 > [!WARNING]
 > Das Installationsprogramm ist nicht signiert, daher kann Windows warnen. Wähle **Weitere Informationen** und dann **Trotzdem ausführen**. Mit `SHA256SUMS.txt` lässt sich die Datei prüfen.

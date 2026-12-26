@@ -16,7 +16,7 @@ use tokio::sync::{mpsc, watch};
 use crate::engine::{Event, Mode, Sink};
 use crate::settings::Settings;
 
-const PORT: u16 = 11_535; // our own Ollama, apart from one the user may already have
+const PORT: u16 = 11_535; // our own Ollama, apart from one the user may already have. Another is used when this is taken
 const MODEL: &str = "translategemma:4b";
 const VERSION: u32 = 1;
 const MARKER: &str = "livetranslate-engine.json";
@@ -49,13 +49,13 @@ fn hidden(command: &mut std::process::Command) -> &mut std::process::Command {
 }
 
 /// Everything that the engine downloads stays in its own folder.
-fn environment(root: &Path) -> Vec<(&'static str, String)> {
+fn environment(root: &Path, port: u16) -> Vec<(&'static str, String)> {
     let at = |p: &str| root.join(p).to_string_lossy().into_owned();
     vec![("UV_CACHE_DIR", at("cache/uv")), ("UV_PYTHON_INSTALL_DIR", at("python")),
          ("UV_PYTHON_PREFERENCE", "only-managed".into()), ("UV_NO_PROGRESS", "1".into()),
          ("HF_HOME", at("models/speech")), ("HF_HUB_DISABLE_TELEMETRY", "1".into()),
-         ("OLLAMA_MODELS", at("models/translation")), ("OLLAMA_HOST", format!("127.0.0.1:{PORT}")),
-         ("LIVETRANSLATE_OLLAMA", format!("http://127.0.0.1:{PORT}")),
+         ("OLLAMA_MODELS", at("models/translation")), ("OLLAMA_HOST", format!("127.0.0.1:{port}")),
+         ("LIVETRANSLATE_OLLAMA", format!("http://127.0.0.1:{port}")),
          ("PYTHONUTF8", "1".into()), ("PYTHONIOENCODING", "utf-8".into())]
 }
 
@@ -98,18 +98,33 @@ fn tie(process: std::os::windows::io::RawHandle) {
     }
 }
 
-fn start_ollama(root: &Path) -> Result<Child> {
-    let port_open = || std::net::TcpStream::connect_timeout(
-        &([127, 0, 0, 1], PORT).into(), Duration::from_millis(300)).is_ok();
-    if port_open() {
-        bail!("port {PORT} is already in use");
+/// `wanted` when it is free, or becomes free soon: after a restart the previous engine may
+/// still be closing. Otherwise any free port.
+fn free_port(wanted: u16, patience: Duration) -> Result<u16> {
+    let until = std::time::Instant::now() + patience;
+    loop {
+        if std::net::TcpListener::bind(("127.0.0.1", wanted)).is_ok() {
+            return Ok(wanted);
+        }
+        if std::time::Instant::now() >= until {
+            let port = std::net::TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port();
+            log::warn!("port {wanted} is in use, taking {port}");
+            return Ok(port);
+        }
+        std::thread::sleep(Duration::from_millis(100));
     }
+}
+
+fn start_ollama(root: &Path) -> Result<(Child, u16)> {
+    let port = free_port(PORT, Duration::from_secs(3))?;
+    let port_open = || std::net::TcpStream::connect_timeout(
+        &([127, 0, 0, 1], port).into(), Duration::from_millis(300)).is_ok();
     let mut child = Child::start(std::process::Command::new(exe(root.join("ollama/ollama"))).arg("serve")
-        .envs(environment(root)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()))?;
+        .envs(environment(root, port)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()))?;
     for _ in 0..100 {
         std::thread::sleep(Duration::from_millis(200));
         if port_open() {
-            return Ok(child);
+            return Ok((child, port));
         }
         if let Some(status) = child.0.try_wait()? {
             bail!("ollama ended: {status}");
@@ -249,7 +264,7 @@ pub fn install(root: &Path, progress: Progress, cancel: &AtomicBool) -> Result<(
         fetch_archive(root, "https://github.com/ollama/ollama/releases/latest/download", "ollama-windows-amd64.zip",
                       "sha256sum.txt", "ollama", cancel, &|t| progress(8, t))?;
     }
-    let tool = || { let mut c = std::process::Command::new(&uv); c.envs(environment(root)).current_dir(root); c };
+    let tool = || { let mut c = std::process::Command::new(&uv); c.envs(environment(root, PORT)).current_dir(root); c };
     progress(22, "Python 3.11");
     run_tool(tool().args(["venv", "--clear", "--python", "3.11", "env"]), &|t| progress(24, t), cancel)?;
     progress(28, "PyTorch");
@@ -257,12 +272,12 @@ pub fn install(root: &Path, progress: Progress, cancel: &AtomicBool) -> Result<(
         "--index-strategy", "unsafe-best-match", "--extra-index-url", "https://download.pytorch.org/whl/cu128",
         "-r", "requirements.txt", "--override", "overrides.txt"]), &|t| progress(40, t), cancel)?;
     progress(60, MODEL);
-    let server = start_ollama(root)?;
+    let (server, port) = start_ollama(root)?;
     run_tool(std::process::Command::new(exe(root.join("ollama/ollama"))).args(["pull", MODEL])
-        .envs(environment(root)), &|t| progress(70, t), cancel)?;
+        .envs(environment(root, port)), &|t| progress(70, t), cancel)?;
     progress(80, "Whisper, Chatterbox");
     run_tool(std::process::Command::new(python(root)).args(["-u", "worker.py", "--self-test"])
-        .envs(environment(root)).current_dir(root), &|t| progress(90, t), cancel)?;
+        .envs(environment(root, port)).current_dir(root), &|t| progress(90, t), cancel)?;
     drop(server);
     let _ = std::fs::remove_dir_all(root.join("cache"));
     std::fs::write(root.join(MARKER), json!({"version": VERSION, "ready": true}).to_string())?;
@@ -289,8 +304,8 @@ pub async fn run(s: Settings, audio: mpsc::Receiver<Vec<i16>>, mut stop: watch::
     }
     let folder = root.clone();
     let server = tokio::task::spawn_blocking(move || start_ollama(&folder)).await;
-    let _server = match server {
-        Ok(Ok(child)) => child,
+    let (_server, port) = match server {
+        Ok(Ok(started)) => started,
         Ok(Err(e)) => return sink(Event::Failed("local".into(), e.to_string())),
         Err(e) => return sink(Event::Failed("local".into(), e.to_string())),
     };
@@ -298,7 +313,7 @@ pub async fn run(s: Settings, audio: mpsc::Receiver<Vec<i16>>, mut stop: watch::
         return;
     }
     let mut command = std::process::Command::new(python(&root));
-    command.args(["-u", "worker.py"]).envs(environment(&root)).current_dir(&root);
+    command.args(["-u", "worker.py"]).envs(environment(&root, port)).current_dir(&root);
     let result = talk(command, &s, audio, &mut stop, &sink, &root.join("worker.log")).await;
     if let Err(e) = result {
         sink(Event::Failed("local".into(), e.to_string()));
@@ -364,6 +379,19 @@ mod tests {
         assert_eq!(listed(&format!("{sum} *y.zip"), "x.zip"), None);
         assert_eq!(listed(&sum, "x.zip"), Some(sum));
         assert_eq!(plain("\x1b[?25lpulling 5%\x1b[K"), "pulling 5%");
+    }
+
+    #[test]
+    fn a_taken_port_does_not_stop_the_engine() {
+        let other = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let taken = other.local_addr().unwrap().port();
+        let port = free_port(taken, Duration::ZERO).unwrap();
+        assert_ne!(port, taken);
+        assert!(environment(Path::new("x"), port).iter().any(|(k, v)| *k == "LIVETRANSLATE_OLLAMA" && v.ends_with(&port.to_string())));
+        // The previous engine closes a moment later: its port is used again.
+        let closing = std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(250)); drop(other); });
+        assert_eq!(free_port(taken, Duration::from_secs(3)).unwrap(), taken);
+        closing.join().unwrap();
     }
 
     #[test]

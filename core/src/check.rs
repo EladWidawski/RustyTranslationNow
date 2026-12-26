@@ -12,13 +12,13 @@ use crate::{engine, lang, local};
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Item {
     pub id: &'static str,
-    /// ok | warn | fail
+    /// ok | warn | fail, and in the full check also run | skip
     pub status: &'static str,
     /// Which sentence explains the result.
     pub why: String,
     /// A name, a size or the server's words.
     pub info: String,
-    /// "app" is needed by everyone, "local" only by the local engine.
+    /// "app" is needed by everyone, "local" only by the local engine, "full" is the full check.
     pub scope: &'static str,
 }
 
@@ -175,7 +175,8 @@ pub fn run(s: &Settings, key: &str, runtime: &tokio::runtime::Handle, add: &dyn 
     add(microphone(&s.mic));
     let (ins, outs) = (audio::list(true), audio::list(false));
     if audio::cable_playback(&outs).is_some() && audio::cable_recording(&ins).is_some() {
-        add(item("cable", "ok", "", ""));
+        let name = audio::cable_recording(&ins).map(|i| ins[i].name.clone()).unwrap_or_default();
+        add(item("cable", "ok", "", name));
         if outs.iter().any(|d| d.default && d.cable) {
             add(item("speaker", "warn", "cable", ""));
         }
@@ -186,7 +187,7 @@ pub fn run(s: &Settings, key: &str, runtime: &tokio::runtime::Handle, add: &dyn 
     if s.engine != "local" {
         let why = if key.is_empty() { ("missing".to_string(), String::new()) } else {
             let target = if lang::target_code(&s.engine, &s.target).is_some() { s.target.clone() } else { "en".into() };
-            runtime.block_on(engine::verify(engine::Cloud {
+            crate::wait(runtime, engine::verify(engine::Cloud {
                 engine: s.engine.clone(), key: key.into(), source: s.source.clone(), target,
                 echo: s.echo, clone_voice: false, url: None }))
         };

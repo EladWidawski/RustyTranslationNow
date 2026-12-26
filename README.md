@@ -23,7 +23,7 @@
 <h3 align="center">Speak your language. People on Discord, Zoom or in a game hear you in theirs.</h3>
 <p align="center">Free for personal use, for Windows 10 and 11. It runs on your computer, and there is no server of ours in the middle.</p>
 
-<p align="center"><img src="docs/screenshot.png" alt="LiveTranslate" width="820"></p>
+<p align="center"><img src="docs/screenshot.png" alt="RustyTranslationNow" width="820"></p>
 
 ## ⚡ How it works
 
@@ -49,11 +49,11 @@ flowchart LR
 
 ## 🚀 Install
 
-1. Download the installer from [**Releases**](../../releases) and run it. The app is called **LiveTranslate**.
+1. Download the installer from [**Releases**](../../releases) and run it. The app is called **RustyTranslationNow**.
 2. Install the free virtual microphone [**VB-CABLE**](https://vb-audio.com/Cable/) as administrator, then restart.
 3. Open **Settings > Engine**, choose an engine and paste its key.
 4. Open **Computer check**. It tests everything the app needs and says what to fix.
-5. In Discord, open **Settings > Voice & Video > Input device** and choose **CABLE Output**. Turn off noise suppression there.
+5. In Discord, open **Settings > Voice & Video > Input device** and choose **CABLE Output** (**Rusty Mic**). Turn off noise suppression there.
 
 > [!WARNING]
 > The installer is not code-signed, so Windows may show a warning. Choose **More info**, then **Run anyway**. `SHA256SUMS.txt` lets you verify the file.

@@ -160,6 +160,14 @@ async fn refusals_are_explained_and_not_repeated() {
 }
 
 #[tokio::test]
+async fn a_refused_key_is_not_repeated() {
+    let (url, _, _) = server(vec![Err((401, "Incorrect API key provided: sk-ab-cd****************12-34. See sk-abcdef123456 or AQ.Ab8abcdefgh"))]).await;
+    let (kind, detail) = engine::verify(cloud("openai", &url)).await;
+    assert_eq!(kind, "auth");
+    assert!(detail.matches("[key]").count() == 3 && !detail.contains("12") && !detail.contains("sk-"), "{detail}");
+}
+
+#[tokio::test]
 async fn older_gemini_model_is_tried_and_network_errors_are_retried() {
     let (url, seen, _) = server(vec![Err((404, "models/x is not found")), Err((503, "busy")),
                                      Ok(vec![json!({"setupComplete": {}})])]).await;

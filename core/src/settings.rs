@@ -1,6 +1,6 @@
 //! Settings on disk. API keys go to Windows Credential Manager, never to the file.
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -56,18 +56,72 @@ impl Default for Settings {
 
 pub const PROFILE: [&str; 9] = ["engine", "source", "target", "original_mix", "monitor", "gate_db", "denoise", "ptt", "incoming"];
 
+pub const NAME: &str = "RustyTranslationNow";
+/// The name of the app until version 2.0. Its settings and keys are taken over.
+const OLD_NAME: &str = "LiveTranslate";
+
+fn data() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_default()
+}
+
 pub fn dir() -> PathBuf {
-    let base = std::env::var_os("LIVETRANSLATE_HOME").map(PathBuf::from).unwrap_or_else(|| {
-        std::env::var_os("LOCALAPPDATA").or_else(|| std::env::var_os("HOME")).map(PathBuf::from)
-            .unwrap_or_default().join("LiveTranslate")
-    });
+    let base = std::env::var_os("RUSTYTRANSLATIONNOW_HOME").map(PathBuf::from).unwrap_or_else(|| data().join(NAME));
     let _ = std::fs::create_dir_all(&base);
     base
 }
 
+/// Once, at the first start after the change of name: copies the settings, today's usage and
+/// the voice recording. The old folder is left as it was. Returns whether something was taken.
+pub fn take_over() -> Result<bool> {
+    if std::env::var_os("RUSTYTRANSLATIONNOW_HOME").is_some() {
+        return Ok(false);
+    }
+    take_over_from(&data().join(OLD_NAME), &dir())
+}
+
+fn take_over_from(old: &Path, new: &Path) -> Result<bool> {
+    if new.join("config.json").exists() {
+        return Ok(false);
+    }
+    let Ok(text) = std::fs::read_to_string(old.join("config.json")) else { return Ok(false) };
+    let mut s = Settings::default().merged(&serde_json::from_str(&text).unwrap_or_default());
+    if old.join("usage.json").exists() {
+        std::fs::copy(old.join("usage.json"), new.join("usage.json"))?;
+    }
+    if let Some(file) = Path::new(&s.voice_sample).strip_prefix(old).ok().filter(|f| old.join(f).is_file()) {
+        let to = new.join(file.file_name().unwrap_or_default());
+        std::fs::copy(old.join(file), &to)?;
+        s.voice_sample = to.to_string_lossy().into_owned();
+    }
+    // Several gigabytes with fixed paths inside, so the engine is used where it is.
+    if s.local_dir.is_empty() && crate::local::installed(&old.join("LocalEngine")) {
+        s.local_dir = old.join("LocalEngine").to_string_lossy().into_owned();
+    }
+    s.save_to(new)?; // last: its presence means that everything was taken
+    Ok(true)
+}
+
+/// The languages of the window. English is for everyone else.
+pub const UI: [&str; 7] = ["he", "en", "de", "ja", "pl", "ru", "uk"];
+
+/// The language of Windows, for the first start.
+fn system_ui() -> String {
+    #[cfg(windows)]
+    {
+        let mut name = [0u16; 85];
+        let n = unsafe { windows_sys::Win32::Globalization::GetUserDefaultLocaleName(name.as_mut_ptr(), name.len() as i32) };
+        let name = String::from_utf16_lossy(&name[..(n.max(1) - 1) as usize]);
+        UI.iter().find(|c| name.split('-').next() == Some(**c)).unwrap_or(&"en").to_string()
+    }
+    #[cfg(not(windows))]
+    { "en".into() }
+}
+
 impl Settings {
     pub fn load() -> Self {
-        let Ok(text) = std::fs::read_to_string(dir().join("config.json")) else { return Self::default() };
+        let Ok(text) = std::fs::read_to_string(dir().join("config.json")) else {
+            return Self { ui: system_ui(), ..Self::default() };
+        };
         let stored: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
         Self::default().merged(&stored)
     }
@@ -89,7 +143,11 @@ impl Settings {
     }
 
     pub fn save(&self) -> Result<()> {
-        let path = dir().join("config.json");
+        self.save_to(&dir())
+    }
+
+    fn save_to(&self, folder: &Path) -> Result<()> {
+        let path = folder.join("config.json");
         let tmp = path.with_extension("tmp");
         std::fs::write(&tmp, serde_json::to_string_pretty(self)?)?;
         std::fs::rename(tmp, path)?;
@@ -108,20 +166,52 @@ impl Settings {
 
 #[cfg(windows)]
 pub fn key(engine: &str) -> String {
-    keyring::Entry::new("LiveTranslate", engine).and_then(|e| e.get_password()).unwrap_or_default()
+    let read = |app: &str| keyring::Entry::new(app, engine).and_then(|e| e.get_password()).unwrap_or_default();
+    let now = read(NAME);
+    if !now.is_empty() {
+        return now;
+    }
+    let old = Some(read(OLD_NAME)).filter(|k| !k.is_empty()).or_else(|| python_key(engine)).unwrap_or_default();
+    if !old.is_empty() {
+        if let Err(e) = keyring::Entry::new(NAME, engine).and_then(|n| n.set_password(&old)) {
+            log::warn!("a key could not be copied to its new name: {e}");
+        }
+    }
+    old
+}
+
+/// The first version, in Python, kept its keys under other names: the last one under the name
+/// of the app with the engine as its user, and the ones before it as "engine@app".
+#[cfg(windows)]
+fn python_entries(engine: &str) -> Vec<keyring::Entry> {
+    [OLD_NAME.to_string(), format!("{engine}@{OLD_NAME}")].iter().filter_map(|target| {
+        let entry = keyring::Entry::new_with_target(target, OLD_NAME, engine).ok()?;
+        let user = entry.get_attributes().ok()?.get("username").cloned();
+        (user.as_deref() == Some(engine)).then_some(entry)
+    }).collect()
+}
+
+#[cfg(windows)]
+fn python_key(engine: &str) -> Option<String> {
+    python_entries(engine).iter().find_map(|e| e.get_password().ok().filter(|k| !k.is_empty()))
 }
 
 #[cfg(windows)]
 pub fn set_key(engine: &str, value: &str) -> Result<()> {
-    let entry = keyring::Entry::new("LiveTranslate", engine)?;
-    if value.is_empty() {
-        match entry.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(e.into()),
-        }
-    } else {
-        Ok(entry.set_password(value)?)
+    if !value.is_empty() {
+        return Ok(keyring::Entry::new(NAME, engine)?.set_password(value)?);
     }
+    // Under both names, or the old one would bring the key back.
+    for app in [NAME, OLD_NAME] {
+        match keyring::Entry::new(app, engine)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    for entry in python_entries(engine) {
+        entry.delete_credential()?;
+    }
+    Ok(())
 }
 
 // Other systems are for development only: keys live until the app closes.
@@ -130,7 +220,7 @@ static KEYS: std::sync::Mutex<BTreeMap<String, String>> = std::sync::Mutex::new(
 
 #[cfg(not(windows))]
 pub fn key(engine: &str) -> String {
-    KEYS.lock().unwrap().get(engine).cloned().or_else(|| std::env::var("LIVETRANSLATE_TEST_KEY").ok()).unwrap_or_default()
+    KEYS.lock().unwrap().get(engine).cloned().or_else(|| std::env::var("RUSTYTRANSLATIONNOW_TEST_KEY").ok()).unwrap_or_default()
 }
 
 #[cfg(not(windows))]
@@ -188,6 +278,27 @@ mod tests {
     fn bad_values_do_not_lose_the_good_ones() {
         let s = Settings::default().merged(&serde_json::json!({"target": 5, "gate_db": -40, "nope": 1, "source": "ru"}));
         assert_eq!((s.target.as_str(), s.gate_db, s.source.as_str()), ("en", -40.0, "ru"));
+    }
+
+    #[test]
+    fn takes_over_the_data_of_the_old_name_once() {
+        let base = std::env::temp_dir().join(format!("rtn-move-{}", std::process::id()));
+        let (old, new) = (base.join("LiveTranslate"), base.join("RustyTranslationNow"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::create_dir_all(&new).unwrap();
+        assert!(!take_over_from(&old, &new).unwrap()); // a new user has nothing to take
+        std::fs::write(old.join("my-voice.wav"), "sound").unwrap();
+        let mine = Settings { target: "ru".into(), voice_sample: old.join("my-voice.wav").to_string_lossy().into(), ..Default::default() };
+        mine.save_to(&old).unwrap();
+        assert!(take_over_from(&old, &new).unwrap());
+        let read = || Settings::default().merged(&serde_json::from_str(&std::fs::read_to_string(new.join("config.json")).unwrap()).unwrap());
+        assert_eq!(read().target, "ru");
+        assert_eq!(std::fs::read_to_string(read().voice_sample).unwrap(), "sound");
+        assert!(Path::new(&read().voice_sample).starts_with(&new) && old.join("my-voice.wav").exists());
+        Settings { target: "de".into(), ..Default::default() }.save_to(&new).unwrap();
+        assert!(!take_over_from(&old, &new).unwrap());
+        assert_eq!(read().target, "de");
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

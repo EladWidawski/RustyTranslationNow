@@ -1,8 +1,12 @@
 [package]
-name = "livetranslate"
-version = "2.0.0"
-description = "LiveTranslate"
+name = "rustytranslationnow"
+version = "2.1.0"
+description = "RustyTranslationNow"
 edition = "2021"
+
+[[bin]]
+name = "RustyTranslationNow"
+path = "src/main.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

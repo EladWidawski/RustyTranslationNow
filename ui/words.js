@@ -1,4 +1,4 @@
-// Every sentence the window shows, in Hebrew and English.
+// Every sentence the window shows, in Hebrew and English. The other languages are in words-more.js.
 const WORDS = {
   stopped: ["כבוי", "Off"], connecting: ["מתחבר…", "Connecting…"], ready: ["פעיל, אפשר לדבר", "On, start talking"],
   loading: ["טוען מודלים, עד דקה…", "Loading models, up to a minute…"],
@@ -7,7 +7,7 @@ const WORDS = {
   check: ["בדיקת מחשב", "Computer check"], settings: ["הגדרות", "Settings"], back: ["חזרה", "Back"],
   me: ["אני מדבר", "I speak"], them: ["שומעים אותי", "They hear"], friends: ["מה אומרים לי", "What they tell me"],
   hint_me: ["לחץ התחל ודבר. המילים שלך יופיעו כאן.", "Press Start and talk. Your words appear here."],
-  hint_them: ["בדיסקורד בחר CABLE Output כהתקן קלט, וישמעו שם את התרגום.", "In Discord choose CABLE Output as the input device, and they hear the translation there."],
+  hint_them: ["בדיסקורד בחר \u2068{}\u2069 כהתקן קלט, וישמעו שם את התרגום.", "In Discord choose {} as the input device, and they hear the translation there."],
   go: ["התחל", "Start"], halt: ["עצור", "Stop"], swap: ["החלפה בין השפות", "Swap languages"],
   mode0: ["תרגום", "Translate"], mode1: ["הקול שלי", "My voice"], mode2: ["השתקה", "Mute"],
   t_monitor: ["לשמוע את עצמי", "Hear myself"], t_incoming: ["לתרגם אחרים", "Translate others"], t_overlay: ["כתוביות צפות", "Floating captions"],
@@ -28,7 +28,18 @@ const WORDS = {
   key_ok: ["המפתח עובד ונשמר.", "The key works and is saved."], key_cut: ["הועתק רק חלק מהמפתח. פתח את פרטי המפתח באתר ולחץ Copy key.", "Only part of the key was copied. Open the key's details on the site and press Copy key."],
   key_auth: ["השירות דחה את המפתח.", "The service refused the key."], key_quota: ["המפתח נשמר, אבל המכסה או הקרדיט נגמרו.", "The key is saved, but its quota or credit is used up."],
   key_region: ["השירות לא זמין במדינה שלך.", "The service is not available in your country."], key_model: ["למפתח אין גישה למודל התרגום.", "The key cannot use the translation model."],
-  key_network: ["המפתח נשמר, אבל לא הצלחתי לבדוק אותו עכשיו.", "The key is saved but could not be checked now."], key_removed: ["המפתח נמחק.", "The key was removed."], checking: ["בודק…", "Checking…"],
+  key_network: ["המפתח נשמר, אבל לא הצלחתי לבדוק אותו עכשיו.", "The key is saved but could not be checked now."], key_empty: ["השדה ריק. הדבק כאן את המפתח ואז לחץ שמור ובדוק.", "The field is empty. Paste the key here, then press Save and check."],
+  key_empty_saved: ["כבר שמור מפתח. כדי להחליף אותו, הדבק כאן מפתח חדש.", "A key is already saved. To replace it, paste a new one here."],
+  key_shape: ["השירות דחה את המפתח, והוא גם לא נראה כמו מפתח של השירות הזה. מפתח כזה מתחיל בדרך כלל ב־\u2066{}\u2069.", "The service refused the key, and it does not look like one of its keys. They usually start with {}."],
+  key_unsaved: ["המפתח לא נשמר.", "The key was not saved."],
+  link_ok: ["נפתח בדפדפן. אם לא רואים אותו, הוא אולי מאחורי החלון הזה. הכתובת:", "Opened in your browser. If you do not see it, it may be behind this window. The address:"],
+  link_windows: ["נפתחו ההגדרות של Windows.", "Windows settings opened."],
+  link_failed: ["Windows לא הצליח לפתוח את הקישור. העתק אותו והדבק בדפדפן:", "Windows could not open the link. Copy it and paste it into your browser:"],
+  copy: ["העתק", "Copy"], copied: ["הקישור הועתק.", "The link is copied."], copy_failed: ["לא הצלחתי להעתיק. סמן את הכתובת והעתק אותה:", "Could not copy. Select the address and copy it:"],
+  install_cancelled: ["ההתקנה בוטלה.", "The installation was cancelled."], stopping: ["מבטל…", "Cancelling…"],
+  text_cleared: ["התמלול נוקה.", "The transcript was cleared."], prof_gone: ["הפרופיל {} נמחק.", "Profile {} was deleted."],
+  prof_empty: ["כתוב קודם שם לפרופיל.", "Type a name for the profile first."], prof_on: ["הפרופיל {} פעיל.", "Profile {} is on."],
+  key_removed: ["המפתח נמחק.", "The key was removed."], checking: ["בודק…", "Checking…"],
   key_safe: ["המפתחות נשמרים בכספת של Windows, לא בקובץ. ב-Gemini, אל תחבר אמצעי תשלום לפרויקט ולא תחויב.", "Keys are kept in Windows Credential Manager, not in a file. With Gemini, leave billing off and you are never charged."],
   limit: ["הגבלה יומית במנוע בתשלום", "Daily limit on paid engines"], limit_note: ["דקות. 0 בלי הגבלה.", "Minutes. 0 means no limit."],
   echo: ["להעביר גם מה שכבר נאמר בשפת היעד (Gemini)", "Also pass speech already in the target language (Gemini)"], clone: ["לשבט את הקול שלי (Palabra, ניסיוני)", "Clone my voice (Palabra, experimental)"],
@@ -48,13 +59,33 @@ const WORDS = {
   check_intro: ["הבדיקה עוברת על כל מה שהתוכנה צריכה ואומרת מה לתקן. היא מנגנת צליל קצר לתוך המיקרופון הווירטואלי.", "Checks everything the app needs and says what to fix. It plays a short tone into the virtual microphone."], check_go: ["בדוק עכשיו", "Check now"], check_ok: ["הכול מוכן. אפשר להתחיל.", "All set. You can start."], check_bad: ["יש מה להשלים לפני שמתחילים.", "Something is needed before you start."], check_local: ["רק למנוע המקומי", "Only for the local engine"],
   c_os: ["Windows", "Windows"], c_mic: ["מיקרופון", "Microphone"], c_cable: ["מיקרופון וירטואלי", "Virtual microphone"], c_speaker: ["רמקול ברירת המחדל", "Default speaker"], c_loop: ["הקול עובר לדיסקורד", "Sound reaches Discord"], c_key: ["מפתח וחיבור לשירות", "Key and connection"], c_gpu: ["כרטיס מסך", "Graphics card"], c_ram_local: ["זיכרון", "Memory"], c_disk: ["מקום בדיסק", "Disk space"],
   os_not_windows: ["התוכנה מיועדת ל-Windows 10 ו-11.", "The app needs Windows 10 or 11."], os_old: ["צריך Windows 10 בגרסה 1809 ומעלה.", "Needs Windows 10 version 1809 or newer."], mic_none: ["לא נמצא מיקרופון.", "No microphone found."], mic_blocked: ["Windows חוסם את הגישה, או שתוכנה אחרת תופסת אותו.", "Windows blocks access, or another app is holding it."], mic_silent: ["שקט מוחלט. אולי הוא מושתק או חסום.", "Total silence. It may be muted or blocked."],
-  cable_none: ["צריך להתקין את VB-CABLE החינמי ולהפעיל מחדש את המחשב.", "Install the free VB-CABLE and restart the computer."], speaker_cable: ["VB-CABLE הוגדר כרמקול, ולכן לא תשמע כלום. בחר את האוזניות בהגדרות הקול.", "VB-CABLE became your speaker, so you hear nothing. Choose your headphones in sound settings."], loop_silent: ["הצליל לא עבר. הפעל מחדש ובדוק ש-CABLE Output לא מושתק.", "The tone did not pass. Restart, and check that CABLE Output is not muted."], loop_error: ["לא הצלחתי לפתוח את המיקרופון הווירטואלי.", "Could not open the virtual microphone."],
+  cable_none: ["צריך להתקין את VB-CABLE החינמי ולהפעיל מחדש את המחשב.", "Install the free VB-CABLE and restart the computer."], speaker_cable: ["VB-CABLE הוגדר כרמקול, ולכן לא תשמע כלום. בחר את האוזניות בהגדרות הקול.", "VB-CABLE became your speaker, so you hear nothing. Choose your headphones in sound settings."], loop_silent: ["הצליל לא עבר. הפעל מחדש את המחשב ובדוק שהמיקרופון הווירטואלי לא מושתק.", "The tone did not pass. Restart the computer, and check that the virtual microphone is not muted."], loop_error: ["לא הצלחתי לפתוח את המיקרופון הווירטואלי.", "Could not open the virtual microphone."],
   key_missing: ["עוד לא הוזן מפתח.", "No key yet."], gpu_none: ["לא נמצא כרטיס NVIDIA. מנועי הענן לא צריכים אותו.", "No NVIDIA card. Cloud engines do not need one."], gpu_small: ["צריך לפחות 8GB.", "Needs at least 8GB."], gpu_driver: ["הדרייבר ישן.", "The driver is old."], gpu_tight: ["אמור להספיק, אבל לא לצד משחק כבד.", "Should be enough, but not next to a heavy game."], ram_local_small: ["צריך 16GB.", "Needs 16GB."], disk_small: ["צריך 25GB פנויים.", "Needs 25GB free."],
   fix_cable: ["הורדה", "Download"], fix_key: ["הזנת מפתח", "Enter key"], fix_sound: ["הגדרות קול", "Sound settings"], fix_privacy: ["הגדרות פרטיות", "Privacy settings"], fix_driver: ["עדכון", "Update"],
+
+  full: ["בדיקה מלאה", "Full check"], full_go: ["הרץ בדיקה מלאה", "Run the full check"],
+  full_intro: ["משפט מוקלט נשלח למנוע שבחרת. התרגום מושמע לתוך המיקרופון הווירטואלי ומוקלט ממנו בחזרה, בדיוק כמו שדיסקורד שומע. אין צורך לדבר.", "A recorded sentence goes to the engine you chose. Its translation is played into the virtual microphone and recorded back from it, just as Discord hears it. You do not have to talk."],
+  full_ok: ["הכול עובד, מההתחלה ועד הסוף.", "Everything works, from start to end."], full_bad: ["נמצאה בעיה. הפרטים למטה.", "A problem was found. See below."],
+  full_cost: ["המנוע הזה בתשלום. הבדיקה תשלח עד חצי דקה של קול. העלות המשוערת:", "This is a paid engine. The check sends up to half a minute of sound. Estimated cost:"], full_yes: ["להמשיך", "Continue"],
+  c_f_connect: ["חיבור למנוע", "Connecting to the engine"], c_f_heard: ["המנוע הבין את המשפט", "The engine understood the sentence"], c_f_said: ["המנוע תרגם", "The engine translated it"], c_f_voice: ["התקבל קול מתורגם", "A translated voice came back"], c_f_cable: ["הקול יצא מהמיקרופון הווירטואלי", "The voice came out of the virtual microphone"],
+  f_run: ["בודק עכשיו…", "Checking now…"], f_skipped: ["לא נבדק, כי שלב קודם נכשל.", "Not checked, because an earlier step failed."], f_slow: ["המנוע לא ענה בזמן. בדוק את האינטרנט ונסה שוב.", "The engine did not answer in time. Check the internet and try again."],
+  f_deaf: ["המנוע מחובר אבל לא החזיר כלום. נסה שוב, או החלף מנוע.", "The engine is connected but sent nothing back. Try again, or change engine."], f_no_words: ["המנוע הבין אבל לא תרגם. נסה שפת יעד אחרת.", "The engine understood but did not translate. Try another target language."], f_no_voice: ["הגיע טקסט אבל לא קול. נסה שפת יעד אחרת.", "Text came back but no voice. Try another target language."],
+  f_no_text: ["עבר. המנוע לא שולח את הטקסט.", "Passed. The engine does not send the text."], f_delay: ["התחיל {} אחרי תחילת המשפט.", "Started {} after the sentence began."],
+  f_none: ["VB-CABLE לא מותקן. התקן אותו והפעל מחדש את המחשב.", "VB-CABLE is not installed. Install it and restart the computer."], f_silent: ["הקול לא עבר. הפעל מחדש את המחשב ובדוק שהמיקרופון הווירטואלי לא מושתק.", "No sound came through. Restart the computer, and check that the virtual microphone is not muted."],
+  f_mixed: ["עבר קול, אבל שונה ממה שנשלח. אולי תוכנה אחרת מנגנת לתוך המיקרופון הווירטואלי.", "Sound came through, but not what was sent. Another program may be playing into the virtual microphone."], f_other: ["בחרת יציאה אחרת, ואי אפשר לבדוק לאן היא מגיעה:", "You chose another output, and where it leads cannot be checked:"], f_error: ["לא הצלחתי לפתוח את המיקרופון הווירטואלי.", "Could not open the virtual microphone."],
+  ren: ["השם של המיקרופון הווירטואלי", "Name of the virtual microphone"], ren_note: ["אפשר לתת לו שם ברור, Rusty Mic, כדי שיהיה קל למצוא אותו בדיסקורד. ייתכן ש-Windows יבקש אישור מנהל.", "Give it a clear name, Rusty Mic, so that it is easy to find in Discord. Windows may ask for administrator approval."],
+  ren_go: ["שנה ל-Rusty Mic", "Rename to Rusty Mic"], ren_back: ["החזר את השם המקורי", "Restore the original name"], ren_ok: ["השם השתנה. אם דיסקורד פתוח, הפעל אותו מחדש כדי לראות אותו.", "The name was changed. If Discord is open, restart it to see it."],
+  e_declined: ["השם לא השתנה, כי לא ניתן אישור מנהל.", "The name was not changed, because administrator approval was not given."], e_rename: ["Windows לא אפשר לשנות את השם. אפשר לשנות אותו ידנית בהגדרות הקול.", "Windows did not allow the change. You can rename it yourself in sound settings."],
 
   e_no_mic: ["לא נמצא מיקרופון.", "No microphone found."], e_no_cable: ["המיקרופון הווירטואלי VB-CABLE לא מותקן.", "The virtual microphone VB-CABLE is not installed."], e_no_output: ["לא נמצאו האוזניות שבחרת.", "The chosen headphones were not found."], e_no_key: ["צריך מפתח למנוע הזה.", "This engine needs a key."],
   e_language: ["המנוע הזה לא מתרגם לשפה הזו.", "This engine cannot translate to that language."], e_device: ["לא הצלחתי לפתוח את התקני השמע.", "Could not open the sound devices."], e_local_missing: ["המנוע המקומי עוד לא מותקן.", "The local engine is not installed yet."], e_local: ["המנוע המקומי נעצר.", "The local engine stopped."],
   e_auth: ["השירות דחה את המפתח.", "The service refused the key."], e_quota: ["המכסה או הקרדיט נגמרו. אפשר לחכות או להחליף מנוע.", "The quota or credit is used up. Wait, or change engine."], e_region: ["השירות לא זמין במדינה שלך.", "The service is not available in your country."], e_model: ["למפתח אין גישה למודל התרגום.", "The key cannot use the translation model."], e_network: ["החיבור לשירות נפל ולא חזר.", "The connection to the service was lost."],
+  e_voice_file: ["ההקלטה לא נמחקה. אולי תוכנה אחרת משתמשת בקובץ.", "The recording was not deleted. Another program may be using the file."],
   e_limit: ["הגעת להגבלה היומית שקבעת.", "You reached the daily limit you set."], e_busy: ["רגע, פעולה אחרת עוד רצה.", "Another task is still running."], e_running: ["עצור קודם את התרגום.", "Stop translating first."], e_other: ["משהו השתבש.", "Something went wrong."], open_settings: ["לתיקון", "Fix"],
   cap_hint: ["כאן יופיעו הכתוביות. אפשר לגרור.", "Captions appear here. Drag to move."],
 };
+const UI_LANGS = [["he", "עברית", "il"], ["en", "English", "us"], ["de", "Deutsch", "de"], ["ja", "日本語", "jp"], ["pl", "Polski", "pl"], ["ru", "Русский", "ru"], ["uk", "Українська", "ua"]];
+/** One sentence in the language of the window. English stands in for anything missing. */
+function sentence(ui, key) {
+  return MORE[ui]?.[key] ?? WORDS[key]?.[ui === "he" ? 0 : 1];
+}

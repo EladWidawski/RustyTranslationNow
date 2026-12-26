@@ -23,7 +23,7 @@
 <h3 align="center">说你的语言，让 Discord、Zoom 或游戏里的人听到他们的语言。</h3>
 <p align="center">个人使用免费，支持 Windows 10 和 11。程序在你的电脑上运行，中间没有我们的服务器。</p>
 
-<p align="center"><img src="../../docs/screenshot.png" alt="LiveTranslate" width="820"></p>
+<p align="center"><img src="../../docs/screenshot.png" alt="RustyTranslationNow" width="820"></p>
 
 ## ⚡ 工作原理
 
@@ -49,11 +49,11 @@ flowchart LR
 
 ## 🚀 安装
 
-1. 从 [**Releases**](../../../../releases) 下载安装程序并运行。应用名称为 **LiveTranslate**。
+1. 从 [**Releases**](../../../../releases) 下载安装程序并运行。应用名称为 **RustyTranslationNow**。
 2. 以管理员身份安装免费的虚拟麦克风 [**VB-CABLE**](https://vb-audio.com/Cable/)，然后重启电脑。
 3. 打开 **Settings > Engine**，选择引擎并粘贴密钥。
 4. 打开 **Computer check**。它会检查应用所需的一切，并告诉你要修复什么。
-5. 在 Discord 中打开 **设置 > 语音和视频 > 输入设备**，选择 **CABLE Output**，并关闭那里的噪音抑制。
+5. 在 Discord 中打开 **设置 > 语音和视频 > 输入设备**，选择 **CABLE Output** (**Rusty Mic**)，并关闭那里的噪音抑制。
 
 > [!WARNING]
 > 安装程序没有代码签名，Windows 可能会显示警告。请点击 **更多信息**，然后点击 **仍要运行**。可用 `SHA256SUMS.txt` 校验文件。

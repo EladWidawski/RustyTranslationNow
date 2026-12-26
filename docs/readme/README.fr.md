@@ -23,7 +23,7 @@
 <h3 align="center">Parlez votre langue : sur Discord, Zoom ou en jeu, on vous entend dans la sienne.</h3>
 <p align="center">Gratuit pour un usage personnel, pour Windows 10 et 11. L'application tourne sur votre ordinateur, sans serveur à nous entre les deux.</p>
 
-<p align="center"><img src="../../docs/screenshot.png" alt="LiveTranslate" width="820"></p>
+<p align="center"><img src="../../docs/screenshot.png" alt="RustyTranslationNow" width="820"></p>
 
 ## ⚡ Comment ça marche
 
@@ -49,11 +49,11 @@ flowchart LR
 
 ## 🚀 Installation
 
-1. Téléchargez l'installateur depuis [**Releases**](../../../../releases) et lancez-le. L'application s'appelle **LiveTranslate**.
+1. Téléchargez l'installateur depuis [**Releases**](../../../../releases) et lancez-le. L'application s'appelle **RustyTranslationNow**.
 2. Installez en tant qu'administrateur le micro virtuel gratuit [**VB-CABLE**](https://vb-audio.com/Cable/), puis redémarrez.
 3. Ouvrez **Settings > Engine**, choisissez un moteur et collez sa clé.
 4. Ouvrez **Computer check**. Le test vérifie tout ce dont l'application a besoin et indique quoi corriger.
-5. Dans Discord, ouvrez **Paramètres > Voix et vidéo > Périphérique d'entrée** et choisissez **CABLE Output**. Désactivez-y la suppression du bruit.
+5. Dans Discord, ouvrez **Paramètres > Voix et vidéo > Périphérique d'entrée** et choisissez **CABLE Output** (**Rusty Mic**). Désactivez-y la suppression du bruit.
 
 > [!WARNING]
 > L'installateur n'est pas signé, Windows peut donc afficher un avertissement. Choisissez **Informations complémentaires**, puis **Exécuter quand même**. `SHA256SUMS.txt` permet de vérifier le fichier.
