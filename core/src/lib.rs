@@ -13,6 +13,7 @@ pub mod pipeline;
 pub mod rename;
 pub mod settings;
 pub mod transcript;
+pub mod voice;
 
 /// Runs `work` to its end from ordinary code. Window commands already run inside a runtime, where
 /// `block_on` panics and the window would wait for its answer forever, so this uses its own thread.

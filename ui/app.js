@@ -207,6 +207,7 @@ function openSettings(name = tab) {
   $("#settings").hidden = false;
   if (tab === "sound") loadDevices();
   if (tab === "engine") loadLocal();
+  if (tab === "voice") attempt(() => loadVoice());
   drawSettings();
 }
 const section = (title, ...kids) => el("section", {}, title && el("h2", {}, title), ...kids);
@@ -418,11 +419,11 @@ async function runCheck() {
 let steps = null; // seconds in the last sentence of the local engine
 const stepsText = () => ["s_pause", "s_listen", "s_translate", "s_voice"].map((k, i) => `${t(k)} ${steps[i].toFixed(1)}`).join(" · ");
 // The voice that speaks now: the recording only when there is one.
-const speaker = () => S.local_voice === "mine" && !S.voice_sample ? S.spare_voice : S.local_voice;
+const speaker = () => S.local_voice === "mine" && !S.voice_sample || S.local_voice === "trained" && !A.trained ? S.spare_voice : S.local_voice;
 let playing = null;
 async function hearVoice() {
   if (playing) { playing.pause(); playing = null; return drawSettings(); }
-  const sound = new Audio(await invoke("hear_voice", { voice: speaker() }));
+  const sound = new Audio(await invoke("hear_voice", { name: speaker() }));
   sound.onended = () => { if (playing === sound) { playing = null; drawSettings(); } };
   await sound.play();
   playing = sound;
@@ -433,14 +434,15 @@ function voiceBox() {
   const choose = voice => async () => {
     if (voice === "mine" && !S.voice_sample) return toast(t("voice_first"));
     playing?.pause(); playing = null;
-    await change(voice === "mine" ? { local_voice: voice } : { local_voice: voice, spare_voice: voice });
+    await change(voice === "mine" || voice === "trained" ? { local_voice: voice } : { local_voice: voice, spare_voice: voice });
   };
   return section(t("speaker"),
-    el("div", { class: "uis", role: "radiogroup", "aria-label": t("speaker") }, ...["man", "woman", "mine"].map(v =>
-      el("button", { role: "radio", "aria-checked": String(now === v), onclick: pressed(choose(v)) }, t(v === "mine" ? "voice" : v)))),
+    el("div", { class: "uis", role: "radiogroup", "aria-label": t("speaker") }, ...["man", "woman", "mine", ...(A.trained ? ["trained"] : [])].map(v =>
+      el("button", { role: "radio", "aria-checked": String(now === v), onclick: pressed(choose(v)) }, t(v === "mine" ? "voice" : v === "trained" ? "vt_voice" : v)))),
     el("div", { class: "line", style: "margin:10px 0" }, button(t(playing ? "hear_stop" : "hear"), hearVoice, false, recording)),
     note(t("spare_note", t(S.spare_voice))), note(t("voice_note")),
     el("div", { class: "line" }, button(t(recording ? "recording" : "record"), recordVoice, false, recording),
+      button(t("tab_voice"), () => openSettings("voice")),
       S.voice_sample && button(t("voice_del"), async () => { playing?.pause(); playing = null; S = await invoke("delete_voice"); drawSettings(); })));
 }
 async function recordVoice() {

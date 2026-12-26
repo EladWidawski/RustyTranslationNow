@@ -24,7 +24,7 @@ def loud(audio):
 class Models:
     find, notice = staticmethod(loud), "voice_silent"
 
-    def __init__(self, source, voice, spare, preset, only_voice):
+    def __init__(self, source, voice, spare, preset, only_voice, trained):
         self.preset = preset
 
     def listen(self, audio):
@@ -66,6 +66,17 @@ class Worker(unittest.TestCase):
         lines = [{"source": "he", "target": "en", "say": True}, {"t": "say", "text": "Good morning to you all. How are you?"}]
         worker.serve(iter(map(json.dumps, lines)), out.append, Models, None)
         self.assertEqual([m["t"] for m in out], ["notice", "ready"] + ["audio"] * 4)
+
+    def test_training_plan(self):
+        import trainer
+
+        lines = [{"file": f"{i}"} for i in range(40)]
+        train, judge = trainer.split(lines)
+        self.assertEqual((len(train), len(judge)), (36, 4))
+        self.assertFalse([x for x in judge if x in train])
+        self.assertEqual(trainer.seconds_left(0, 100, 150, 300, 10), 30)  # after a stop, only new steps count
+        self.assertGreater(trainer.alike("שלום, מה שלומך?", "שלום מה שלומך"), 0.99)
+        self.assertLess(trainer.alike("משהו אחר לגמרי", "שלום מה שלומך"), 0.6)
 
     def test_a_click_is_not_a_voice(self):
         sound = np.zeros(SR * 12, np.float32)

@@ -12,7 +12,7 @@ for (const [ui] of UI_LANGS) for (const [key, [he, en]] of Object.entries(WORDS)
 }
 for (const [ui, words] of Object.entries(MORE)) for (const key of Object.keys(words)) if (!WORDS[key]) bad.push(`${ui}: ${key} is not used`);
 // Keys that the program asks for by name.
-const app = read("app.js");
+const app = read("app.js") + read("voice.js");
 for (const [, key] of app.matchAll(/\bt\("([a-z0-9_]+)"[,)]/g)) if (!WORDS[key]) bad.push(`app.js asks for ${key}`);
 console.log(bad.length ? bad.join("\n") : `${Object.keys(WORDS).length} sentences in ${UI_LANGS.length} languages`);
 process.exit(bad.length ? 1 : 0);

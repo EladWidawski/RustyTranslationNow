@@ -39,7 +39,7 @@ pub struct Settings {
     pub voice_sample: String,
     /// Cloud translation is spoken by the local voice.
     pub own_speaker: bool,
-    /// Who speaks in the local engine: "mine" (the recording), "man" or "woman".
+    /// Who speaks in the local engine: "mine" (the recording), "trained", "man" or "woman".
     pub local_voice: String,
     /// The voice instead of a missing or silent recording: "man" or "woman".
     pub spare_voice: String,
@@ -169,8 +169,13 @@ impl Settings {
 
     /// The built-in voice that speaks, or that waits in reserve.
     pub fn built_in_voice(&self) -> &'static str {
-        let name = if self.local_voice == "mine" { &self.spare_voice } else { &self.local_voice };
+        let name = if ["mine", "trained"].contains(&self.local_voice.as_str()) { &self.spare_voice } else { &self.local_voice };
         if name == "woman" { "woman" } else { "man" }
+    }
+
+    /// The trained voice, when it was chosen and exists: what was learned, and its clip.
+    pub fn trained_voice(&self) -> Option<(PathBuf, PathBuf)> {
+        if self.local_voice == "trained" { crate::voice::trained() } else { None }
     }
 
     /// The recording, when it was chosen and exists.

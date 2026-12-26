@@ -9,7 +9,7 @@ use lt_core::engine::{self, Cloud};
 use lt_core::pipeline::{self, Out, Pipeline, Shared};
 use lt_core::settings::{self, Settings};
 use lt_core::transcript::Transcript;
-use lt_core::{audio, check, fulltest, hotkeys, lang, local, rename};
+use lt_core::{audio, check, fulltest, hotkeys, lang, local, rename, voice};
 use serde_json::{json, Value};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
@@ -75,6 +75,7 @@ fn load(state: State<App>) -> Value {
         "installed": local::installed(&s.local_root()),
         "installing": state.installing.load(Relaxed),
         "local_root": s.local_root(),
+        "trained": voice::trained().is_some(),
         "version": env!("CARGO_PKG_VERSION"),
         "settings": s,
     })
@@ -420,25 +421,8 @@ fn record_voice(app: AppHandle, state: State<App>) -> Answer<Settings> {
     }
     let data = lt_core::dsp::to_i16(&loud);
     let path = settings::dir().join("my-voice.wav");
-    std::fs::write(&path, wav(&data, sound.1 as u32)).map_err(words)?;
+    std::fs::write(&path, voice::wav(&data, sound.1 as u32)).map_err(words)?;
     change(app.clone(), app.state(), json!({"voice_sample": path, "local_voice": "mine"}))
-}
-
-fn wav(data: &[i16], rate: u32) -> Vec<u8> {
-    let size = data.len() as u32 * 2;
-    let mut out = Vec::with_capacity(44 + size as usize);
-    out.extend(b"RIFF");
-    out.extend((36 + size).to_le_bytes());
-    out.extend(b"WAVEfmt ");
-    out.extend(16u32.to_le_bytes());
-    out.extend([1u8, 0, 1, 0]); // PCM, one channel
-    out.extend(rate.to_le_bytes());
-    out.extend((rate * 2).to_le_bytes());
-    out.extend([2u8, 0, 16, 0]);
-    out.extend(b"data");
-    out.extend(size.to_le_bytes());
-    data.iter().for_each(|v| out.extend(v.to_le_bytes()));
-    out
 }
 
 #[tauri::command(async)]
@@ -460,16 +444,88 @@ fn save_profile(app: AppHandle, state: State<App>, name: String) -> Answer<Setti
     change(app.clone(), app.state(), json!({"profiles": all}))
 }
 
+/// Languages of the guided reading: Hebrew or English.
+#[tauri::command(async)]
+fn my_voice(language: String) -> voice::State {
+    voice::state(&language)
+}
+
+/// Records one sentence until `voice_stop`.
+#[tauri::command(async)]
+fn voice_line(state: State<App>, language: String, index: usize) -> Answer<voice::State> {
+    let _busy = Busy::take(&state)?;
+    state.cancel.store(false, Relaxed);
+    let mic = state.shared.settings.read().unwrap().mic.clone();
+    voice::record(&mic, &language, index, &state.cancel).map_err(words)?;
+    Ok(voice::state(&language))
+}
+
+/// Ends a recorded sentence, or pauses the training.
+#[tauri::command]
+fn voice_stop(state: State<App>) {
+    state.cancel.store(true, Relaxed);
+}
+
+#[tauri::command(async)]
+fn voice_forget(language: String, index: usize) -> Answer<voice::State> {
+    voice::forget(&language, index).map_err(words)?;
+    Ok(voice::state(&language))
+}
+
+#[tauri::command(async)]
+fn voice_hear(name: String, language: String) -> Answer<String> {
+    Ok(data_address(&voice::listen(&name, &language).map_err(words)?))
+}
+
+#[tauri::command(async)]
+fn voice_train(app: AppHandle, state: State<App>) -> Answer<()> {
+    let _busy = Busy::take(&state)?;
+    state.cancel.store(false, Relaxed);
+    let root = state.shared.settings.read().unwrap().local_root();
+    voice::train(&root, &|m| tell(&app, "train", m), &state.cancel).map_err(|e| { log::error!("training: {e:#}"); format!("{e:#}") })
+}
+
+#[tauri::command(async)]
+fn voice_export(app: AppHandle) -> Answer<bool> {
+    let Some(path) = app.dialog().file().set_file_name("RustyTranslationNow-voice.zip").add_filter("Zip", &["zip"]).blocking_save_file()
+        else { return Ok(false) };
+    voice::export(&path.into_path().map_err(words)?).map_err(words)?;
+    Ok(true)
+}
+
+#[tauri::command(async)]
+fn voice_import(app: AppHandle, state: State<App>) -> Answer<bool> {
+    let _busy = Busy::take(&state)?;
+    let Some(path) = app.dialog().file().add_filter("Zip", &["zip"]).blocking_pick_file() else { return Ok(false) };
+    voice::import(&path.into_path().map_err(words)?).map_err(words)?;
+    Ok(true)
+}
+
+#[tauri::command(async)]
+fn voice_delete(app: AppHandle, state: State<App>) -> Answer<Settings> {
+    let _busy = Busy::take(&state)?;
+    voice::delete().map_err(|e| format!("voice_file: {e}"))?;
+    let s = state.shared.settings.read().unwrap().clone();
+    if s.local_voice != "trained" { return Ok(s); }
+    change(app.clone(), app.state(), json!({"local_voice": if s.voice_sample.is_empty() { s.spare_voice } else { "mine".into() }}))
+}
+
+fn data_address(data: &[u8]) -> String {
+    use base64::Engine as _;
+    format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(data))
+}
+
 /// A voice to listen to in the window, as a data address.
 #[tauri::command(async)]
-fn hear_voice(state: State<App>, voice: String) -> Answer<String> {
-    use base64::Engine as _;
-    let data = if voice == "mine" {
+fn hear_voice(state: State<App>, name: String) -> Answer<String> {
+    let data = if name == "trained" {
+        voice::listen("after-en", "en").map_err(words)?
+    } else if name == "mine" {
         std::fs::read(&state.shared.settings.read().unwrap().voice_sample).map_err(|e| format!("voice_gone: {e}"))?
     } else {
-        local::built_in(&voice).to_vec()
+        local::built_in(&name).to_vec()
     };
-    Ok(format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(data)))
+    Ok(data_address(&data))
 }
 
 #[tauri::command(async)]
@@ -605,7 +661,8 @@ fn main() {
         .manage(state)
         .invoke_handler(tauri::generate_handler![load, change, save_key, devices, levels, usage, start, stop, set_mode,
             clear_text, save_text, check_computer, full_check, rename_mic, check_local, choose_folder, install_local, cancel_install,
-            remove_local, record_voice, delete_voice, save_profile, open, copy, hear_voice])
+            remove_local, record_voice, delete_voice, save_profile, open, copy, hear_voice,
+            my_voice, voice_line, voice_stop, voice_forget, voice_hear, voice_train, voice_export, voice_import, voice_delete])
         .setup(move |app| {
             let handle = app.handle().clone();
             let _ = WINDOW.set(handle.clone());

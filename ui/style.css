@@ -110,6 +110,11 @@ label.check{display:flex;gap:11px;align-items:center;padding:7px 0}
 .uis button{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;font-weight:500;text-align:start}
 .uis button:hover{background:var(--panel)}
 .uis button[aria-checked=true]{background:var(--ink);color:var(--ground)}
+.reader{background:var(--panel);border:2px solid transparent;border-radius:16px;padding:16px 18px;margin:12px 0;min-height:112px}
+.reader.live{border-color:var(--them)}
+.reader small{color:var(--soft)}
+.reader p{font-size:21px;line-height:1.5;margin-top:4px;user-select:text}
+.reader+.line{margin-bottom:14px}
 .spin::before{content:"";display:inline-block;width:14px;height:14px;border:2.5px solid var(--me);border-top-color:transparent;border-radius:50%;animation:turn .9s linear infinite}
 .ok{color:var(--good)}.warnc{color:var(--warn)}.badc{color:var(--bad)}
 .result{display:grid;grid-template-columns:26px 1fr auto;gap:2px 12px;align-items:center;padding:12px 0}

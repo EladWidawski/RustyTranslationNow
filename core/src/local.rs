@@ -44,7 +44,7 @@ fn exe(path: PathBuf) -> PathBuf {
     if cfg!(windows) { path.with_extension("exe") } else { path }
 }
 
-fn hidden(command: &mut std::process::Command) -> &mut std::process::Command {
+pub(crate) fn hidden(command: &mut std::process::Command) -> &mut std::process::Command {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -348,6 +348,42 @@ pub async fn speak(s: Settings, texts: mpsc::UnboundedReceiver<String>, mut stop
     talk(worker(&root, &s, PORT)?, &s, Feed::Text(texts), &mut stop, &sink, &root.join("worker.log")).await
 }
 
+/// Trains on the recordings in `folder`. `watch` is called several times a second.
+pub fn train(root: &Path, folder: &Path, progress: &dyn Fn(Value), watch: &dyn Fn()) -> Result<()> {
+    use std::io::BufRead;
+    let home = crate::settings::dir();
+    std::fs::write(home.join("worker.py"), FILES[0].1)?;
+    std::fs::write(home.join("trainer.py"), include_str!("../../local_engine/trainer.py"))?;
+    let log = folder.join("training.log");
+    let mut child = Child::start(std::process::Command::new(python(root)).arg("-u").arg(home.join("trainer.py")).arg(folder)
+        .envs(environment(root, PORT)).env("PYTHONDONTWRITEBYTECODE", "1").current_dir(root)
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(std::fs::File::create(&log)?))?;
+    let (tell, told) = std::sync::mpsc::channel();
+    let out = child.0.stdout.take().unwrap();
+    std::thread::spawn(move || for line in std::io::BufReader::new(out).lines().map_while(|l| l.ok()) {
+        if tell.send(line).is_err() { break; }
+    });
+    loop {
+        watch();
+        match told.recv_timeout(Duration::from_millis(200)) {
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(_) => bail!("train: {}. {}", child.0.wait()?, log.display()), // ended without a word
+            Ok(line) => {
+                let Ok(m) = serde_json::from_str::<Value>(&line) else { continue };
+                if m["t"] != "progress" { log::info!("training: {m}"); }
+                match m["t"].as_str().unwrap_or("") {
+                    "error" => {
+                        let (code, text) = (m["code"].as_str().unwrap_or("train"), m["text"].as_str().unwrap_or(""));
+                        bail!("{}", if text.is_empty() { code.to_string() } else { format!("{code}: {text}") });
+                    }
+                    "done" | "stopped" => { progress(m); let _ = child.0.wait(); return Ok(()); }
+                    _ => progress(m),
+                }
+            }
+        }
+    }
+}
+
 /// What the worker gets.
 pub enum Feed {
     Audio(mpsc::Receiver<Vec<i16>>),
@@ -375,7 +411,7 @@ pub async fn talk(mut command: std::process::Command, s: &Settings, mut feed: Fe
     if let Some(h) = child.raw_handle() { tie(h); }
     let mut input = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-    let config = json!({"t": "config", "source": s.source, "target": s.target, "voice": s.own_voice(), "spare": spare_file(), "say": matches!(feed, Feed::Text(_)), "fast": s.local_fast, "glossary": s.glossary});
+    let config = json!({"t": "config", "source": s.source, "target": s.target, "voice": s.own_voice(), "trained": s.trained_voice(), "spare": spare_file(), "say": matches!(feed, Feed::Text(_)), "fast": s.local_fast, "glossary": s.glossary});
     input.write_all(format!("{config}\n").as_bytes()).await?;
     let mut ready = false;
     loop {

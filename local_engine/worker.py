@@ -117,6 +117,25 @@ def speech_share(samples: np.ndarray) -> float:
     return float((np.sqrt((frames ** 2).mean(axis=1)) > 0.006).mean()) if len(frames) else 0.0
 
 
+def adapter_places(transformer):
+    """The layers that training changes, by name."""
+    for i, layer in enumerate(transformer.layers):
+        for name in ("q_proj", "k_proj", "v_proj", "o_proj"):
+            yield f"{i}.{name}", getattr(layer.self_attn, name)
+
+
+def adapt(transformer, path) -> None:
+    """Adds what training learned to the weights. Speaking is as fast as before."""
+    import torch
+    from safetensors import safe_open
+
+    with safe_open(str(path), framework="pt") as file, torch.no_grad():
+        scale = float(file.metadata()["scale"])
+        for name, layer in adapter_places(transformer):
+            a, b = (file.get_tensor(f"{name}.{x}").to(layer.weight) for x in "ab")
+            layer.weight += b @ a * scale
+
+
 class Voice:
     """Chatterbox, heard while it is still being made: speech tokens are turned into sound in
     parts, and each part is blended into the one before it."""
@@ -278,7 +297,8 @@ class Voice:
 
 
 class Models:
-    def __init__(self, source: str, voice: str, spare: str = "", preset: dict = FAST, only_voice: bool = False):
+    def __init__(self, source: str, voice: str, spare: str = "", preset: dict = FAST, only_voice: bool = False,
+                 trained=None):
         import torch  # first: loads the CUDA libraries that CTranslate2 also needs
 
         if not torch.cuda.is_available():
@@ -288,6 +308,9 @@ class Models:
             self.load_ears(source, preset)
         self.voice = Voice(ChatterboxMultilingualTTS.from_pretrained(device="cuda"),
                            preset["steps"], preset["first"], preset["next"])
+        if trained:  # what was learned, and the clip that belongs to it
+            adapt(self.voice.tts.t3.tfmr, trained[0])
+            voice = trained[1]
         mine = bool(voice) and self.imitate(voice)
         self.notice = "voice_silent" if voice and not mine else ""
         if spare and not mine and not self.imitate(spare):
@@ -340,7 +363,7 @@ def serve(lines, emit, make_models=Models, translator=translate) -> None:
     config = json.loads(next(lines))
     preset = FAST if config.get("fast", True) else ACCURATE
     only_voice = bool(config.get("say"))
-    models = make_models(config["source"], config.get("voice", ""), config.get("spare", ""), preset, only_voice)
+    models = make_models(config["source"], config.get("voice", ""), config.get("spare", ""), preset, only_voice, config.get("trained"))
     if getattr(models, "notice", ""):
         emit({"t": "notice", "text": models.notice})
     if not only_voice:
