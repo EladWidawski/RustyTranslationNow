@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>LiveTranslate</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="talk">
+  <header>
+    <div class="state" id="state" role="status"><i></i><span></span></div>
+    <span id="latency" class="quiet"></span>
+    <span id="usage" class="quiet"></span>
+    <span class="grow"></span>
+    <button class="ghost" id="open-check"></button>
+    <button class="ghost" id="open-settings"></button>
+  </header>
+
+  <section class="stage">
+    <article class="side me" aria-labelledby="me-title">
+      <div class="who"><h2 id="me-title"></h2><button class="lang" id="source"></button></div>
+      <div class="speech" id="said" aria-live="off"></div>
+    </article>
+    <button id="swap"><svg viewBox="0 0 24 24"><path d="M7 7h12l-4-4M17 17H5l4 4"/></svg></button>
+    <article class="side them" aria-labelledby="them-title">
+      <div class="who"><h2 id="them-title"></h2><button class="lang" id="target"></button></div>
+      <div class="speech" id="heard" aria-live="off"></div>
+    </article>
+    <canvas id="wave" aria-hidden="true"></canvas>
+  </section>
+
+  <section class="friends" id="friends" hidden><h2></h2><div class="speech"></div></section>
+
+  <footer>
+    <div class="modes" id="modes" role="radiogroup"></div>
+    <button id="go"></button>
+    <div class="toggles" id="toggles"></div>
+  </footer>
+</main>
+
+<main id="settings" hidden>
+  <header><button class="ghost" id="back"></button><h1></h1></header>
+  <div class="columns"><nav id="tabs"></nav><div id="panel"></div></div>
+</main>
+
+<dialog id="picker">
+  <div class="search"><input id="find" type="search" autocomplete="off"><button class="ghost" id="close-picker"></button></div>
+  <div id="langs"></div>
+</dialog>
+<dialog id="ask"><form method="dialog"></form></dialog>
+<div id="toast" role="alert" hidden><p></p><div class="acts"></div></div>
+<script src="words.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

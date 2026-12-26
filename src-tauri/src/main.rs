@@ -1,0 +1,534 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+//! The window, the tray icon and the commands the window can call.
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
+
+use lt_core::engine::{self, Cloud};
+use lt_core::pipeline::{self, Out, Pipeline, Shared};
+use lt_core::settings::{self, Settings};
+use lt_core::transcript::Transcript;
+use lt_core::{audio, check, hotkeys, lang, local};
+use serde_json::{json, Value};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+
+struct App {
+    shared: Arc<Shared>,
+    pipeline: Mutex<Option<Pipeline>>,
+    transcript: Mutex<Transcript>,
+    status: Mutex<&'static str>,
+    keys: hotkeys::Bindings,
+    runtime: tokio::runtime::Runtime,
+    /// A check or a recording is using the microphone.
+    busy: AtomicBool,
+    installing: AtomicBool,
+    cancel: AtomicBool,
+}
+
+type Answer<T> = Result<T, String>;
+
+fn words(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+fn tell(app: &AppHandle, kind: &str, data: Value) {
+    let _ = app.emit("lt", json!({"kind": kind, "data": data}));
+}
+
+fn set_status(app: &AppHandle, status: &'static str) {
+    let state: State<App> = app.state();
+    if !matches!(status, "device_lost" | "device_back") {
+        *state.status.lock().unwrap() = status;
+    }
+    tell(app, "status", json!(status));
+}
+
+fn running(app: &AppHandle) -> bool {
+    app.state::<App>().pipeline.lock().unwrap().is_some()
+}
+
+// ---- settings ----------------------------------------------------------------------------
+
+#[tauri::command]
+fn load(state: State<App>) -> Value {
+    let s = state.shared.settings.read().unwrap().clone();
+    let langs: Vec<Value> = lang::LANGS.iter().map(|l| {
+        let mut v = serde_json::to_value(l).unwrap();
+        v["engines"] = json!(lang::ENGINES.iter().filter(|e| lang::target_code(e, l.code).is_some()).collect::<Vec<_>>());
+        v
+    }).collect();
+    json!({
+        "langs": langs,
+        "keys": keys(),
+        "running": state.pipeline.lock().unwrap().is_some(),
+        "status": *state.status.lock().unwrap(),
+        "mode": state.shared.mode.load(Relaxed),
+        "lines": state.transcript.lock().unwrap().lines,
+        "installed": local::installed(&s.local_root()),
+        "installing": state.installing.load(Relaxed),
+        "local_root": s.local_root(),
+        "version": env!("CARGO_PKG_VERSION"),
+        "settings": s,
+    })
+}
+
+/// Which engines have a key. The keys themselves never go back to the window.
+fn keys() -> Value {
+    json!({"gemini": !settings::key("gemini").is_empty(), "openai": !settings::key("openai").is_empty(),
+           "palabra": !settings::key("palabra").is_empty()})
+}
+
+#[tauri::command(async)]
+fn change(app: AppHandle, state: State<App>, patch: Value) -> Answer<Settings> {
+    let before = state.shared.settings.read().unwrap().clone();
+    let mut now = before.merged(&patch);
+    if lang::target_code(&now.engine, &now.target).is_none() {
+        now.target = if now.source == "en" { "es".into() } else { "en".into() };
+    }
+    if now.target != before.target {
+        now.recent.retain(|c| *c != before.target && *c != now.target);
+        now.recent.insert(0, before.target.clone());
+        now.recent.truncate(5);
+    }
+    *state.shared.settings.write().unwrap() = now.clone();
+    *state.keys.lock().unwrap() = now.hotkeys.clone();
+    now.save().map_err(words)?;
+    if let Some(p) = &*state.pipeline.lock().unwrap() {
+        let engine = |s: &Settings| (s.engine.clone(), s.source.clone(), s.target.clone(), s.echo, s.clone_voice,
+                                     s.glossary.clone(), s.voice_sample.clone());
+        let devices = |s: &Settings| (s.mic.clone(), s.virtual_out.clone(), s.headphones.clone(), s.monitor, s.incoming);
+        if devices(&before) != devices(&now) {
+            p.reopen_devices();
+        }
+        if engine(&before) != engine(&now) {
+            p.restart_engine();
+        }
+    }
+    if before.overlay != now.overlay {
+        show_overlay(&app, now.overlay);
+    }
+    tell(&app, "settings", json!(now));
+    Ok(now)
+}
+
+#[tauri::command(async)]
+fn save_key(app: AppHandle, state: State<App>, engine: String, key: String) -> Answer<Value> {
+    if !["gemini", "openai", "palabra"].contains(&engine.as_str()) {
+        return Err("engine".into());
+    }
+    if key.trim().is_empty() {
+        settings::set_key(&engine, "").map_err(words)?;
+        tell(&app, "keys", keys());
+        return Ok(json!({"result": "removed"}));
+    }
+    if engine::looks_cut(&key) {
+        return Ok(json!({"result": "cut"}));
+    }
+    let key = engine::clean_key(&key);
+    let s = state.shared.settings.read().unwrap().clone();
+    let target = if lang::target_code(&engine, &s.target).is_some() { s.target } else { "en".into() };
+    let (result, detail) = state.runtime.block_on(engine::verify(Cloud {
+        engine: engine.clone(), key: key.clone(), source: s.source, target, echo: true, clone_voice: false, url: None }));
+    // A key that could not be checked now (no network, quota used up) may still be right.
+    if matches!(result.as_str(), "ok" | "network" | "quota") {
+        settings::set_key(&engine, &key).map_err(words)?;
+    }
+    tell(&app, "keys", keys());
+    Ok(json!({"result": result, "detail": detail}))
+}
+
+#[tauri::command(async)]
+fn devices() -> Value {
+    json!({"inputs": audio::list(true), "outputs": audio::list(false)})
+}
+
+#[tauri::command]
+fn levels(state: State<App>) -> (f32, f32, f32) {
+    state.shared.levels()
+}
+
+#[tauri::command]
+fn usage(state: State<App>) -> Value {
+    let u = state.shared.usage.lock().unwrap();
+    let engine = state.shared.settings.read().unwrap().engine.clone();
+    let minutes = u.of(&engine) / 60.0;
+    json!({"minutes": minutes, "dollars": settings::price(&engine).map(|p| p * minutes)})
+}
+
+// ---- running -----------------------------------------------------------------------------
+
+fn notify(app: AppHandle) -> pipeline::Notify {
+    Arc::new(move |out| match out {
+        Out::Status(s) => set_status(&app, s),
+        Out::Text { kind, text, mode } => {
+            let line = app.state::<App>().transcript.lock().unwrap().add(kind, &text, mode);
+            tell(&app, "line", json!(line));
+        }
+        Out::Latency(t) => tell(&app, "latency", json!(t)),
+        Out::Error { code, detail, incoming } => {
+            log::error!("{code}: {detail}");
+            tell(&app, "error", json!({"code": code, "detail": detail, "incoming": incoming}));
+            if incoming {
+                let app = app.clone();
+                std::thread::spawn(move || { let _ = change(app.clone(), app.state(), json!({"incoming": false})); });
+            } else {
+                let app = app.clone(); // another thread, because the sound thread cannot wait for itself
+                std::thread::spawn(move || end(&app));
+            }
+        }
+    })
+}
+
+fn end(app: &AppHandle) {
+    let old = app.state::<App>().pipeline.lock().unwrap().take();
+    drop(old);
+    set_status(app, "stopped");
+}
+
+fn begin(app: &AppHandle) -> Answer<()> {
+    let state: State<App> = app.state();
+    if state.busy.load(Relaxed) {
+        return Err("busy".into());
+    }
+    let mut slot = state.pipeline.lock().unwrap();
+    if slot.is_some() {
+        return Ok(());
+    }
+    let s = state.shared.settings.read().unwrap().clone();
+    if s.engine == "local" && !local::installed(&s.local_root()) {
+        return Err("local_missing".into());
+    }
+    set_status(app, "connecting");
+    match Pipeline::start(state.shared.clone(), state.runtime.handle().clone(), notify(app.clone())) {
+        Ok(p) => { *slot = Some(p); Ok(()) }
+        Err(e) => {
+            drop(slot);
+            set_status(app, "stopped");
+            let known = ["no_mic", "no_cable", "no_output", "no_key", "language"];
+            let text = e.to_string();
+            Err(if known.contains(&text.as_str()) { text } else { format!("device: {e:#}") })
+        }
+    }
+}
+
+#[tauri::command(async)]
+fn start(app: AppHandle) -> Answer<()> {
+    begin(&app)
+}
+
+#[tauri::command(async)]
+fn stop(app: AppHandle) {
+    end(&app);
+}
+
+#[tauri::command]
+fn set_mode(app: AppHandle, state: State<App>, mode: u8) {
+    let mode = mode.min(pipeline::MUTE);
+    state.shared.mode.store(mode, Relaxed);
+    if let Some(p) = &*state.pipeline.lock().unwrap() {
+        p.set_mode(mode);
+    }
+    tell(&app, "mode", json!(mode));
+}
+
+fn on_hotkey(app: &AppHandle, name: &str, down: bool) {
+    let state: State<App> = app.state();
+    let toggle = |goal: u8| {
+        let mode = if state.shared.mode.load(Relaxed) == goal { pipeline::TRANSLATE } else { goal };
+        set_mode(app.clone(), app.state(), mode);
+    };
+    match (name, down) {
+        ("ptt", _) => state.shared.ptt.store(down, Relaxed),
+        ("translate", true) => toggle(pipeline::PASS),
+        ("mute", true) => toggle(pipeline::MUTE),
+        ("overlay", true) => {
+            let on = state.shared.settings.read().unwrap().overlay;
+            let _ = change(app.clone(), app.state(), json!({"overlay": !on}));
+        }
+        _ => {}
+    }
+}
+
+// ---- transcript --------------------------------------------------------------------------
+
+#[tauri::command]
+fn clear_text(state: State<App>) {
+    state.transcript.lock().unwrap().clear();
+}
+
+/// `names` holds the translated names of the speakers.
+#[tauri::command(async)]
+fn save_text(app: AppHandle, state: State<App>, names: BTreeMap<String, String>) -> Answer<bool> {
+    let text: String = state.transcript.lock().unwrap().lines.iter()
+        .map(|l| format!("{}: {}\r\n", names.get(l.kind).map_or(l.kind, |n| n), l.text)).collect();
+    let Some(path) = app.dialog().file().set_file_name("LiveTranslate.txt").add_filter("Text", &["txt"]).blocking_save_file()
+        else { return Ok(false) };
+    std::fs::write(path.into_path().map_err(words)?, format!("\u{feff}{text}")).map_err(words)?;
+    Ok(true)
+}
+
+// ---- checks, voice sample, local engine --------------------------------------------------
+
+/// Keeps other uses of the microphone out until it is dropped.
+struct Busy<'a>(&'a AtomicBool);
+
+impl<'a> Busy<'a> {
+    fn take(state: &'a App) -> Answer<Self> {
+        if state.pipeline.lock().unwrap().is_some() {
+            return Err("running".into());
+        }
+        if state.busy.swap(true, Relaxed) { Err("busy".into()) } else { Ok(Self(&state.busy)) }
+    }
+}
+
+impl Drop for Busy<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Relaxed);
+    }
+}
+
+#[tauri::command(async)]
+fn check_computer(app: AppHandle, state: State<App>) -> Answer<()> {
+    let _busy = Busy::take(&state)?;
+    let s = state.shared.settings.read().unwrap().clone();
+    check::run(&s, &settings::key(&s.engine), state.runtime.handle(), &|i| tell(&app, "check", json!(i)));
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn check_local(state: State<App>) -> Vec<check::Item> {
+    let root = state.shared.settings.read().unwrap().local_root();
+    check::local(&root)
+}
+
+#[tauri::command(async)]
+fn choose_folder(app: AppHandle, state: State<App>) -> Answer<Value> {
+    if let Some(f) = app.dialog().file().blocking_pick_folder() {
+        let picked = f.into_path().map_err(words)?;
+        // Always a folder of our own, because removing the engine deletes it.
+        let root = if picked.ends_with("LiveTranslate-Engine") { picked } else { picked.join("LiveTranslate-Engine") };
+        change(app.clone(), app.state(), json!({"local_dir": root}))?;
+    }
+    let root = state.shared.settings.read().unwrap().local_root();
+    Ok(json!({"root": root, "installed": local::installed(&root)}))
+}
+
+#[tauri::command(async)]
+fn install_local(app: AppHandle, state: State<App>) -> Answer<()> {
+    if state.installing.swap(true, Relaxed) {
+        return Err("busy".into());
+    }
+    state.cancel.store(false, Relaxed);
+    let root = state.shared.settings.read().unwrap().local_root();
+    let result = if check::local(&root).iter().any(|i| i.status == "fail") {
+        Err("unsupported".to_string())
+    } else {
+        local::install(&root, &|percent, text| tell(&app, "install", json!({"percent": percent, "text": text})), &state.cancel)
+            .map_err(|e| format!("{e:#}"))
+    };
+    state.installing.store(false, Relaxed);
+    if let Err(e) = &result { log::error!("install: {e}"); }
+    result
+}
+
+#[tauri::command]
+fn cancel_install(state: State<App>) {
+    state.cancel.store(true, Relaxed);
+}
+
+#[tauri::command(async)]
+fn remove_local(state: State<App>) -> Answer<()> {
+    if state.pipeline.lock().unwrap().is_some() || state.installing.load(Relaxed) {
+        return Err("running".into());
+    }
+    local::remove(&state.shared.settings.read().unwrap().local_root()).map_err(words)
+}
+
+#[tauri::command(async)]
+fn record_voice(app: AppHandle, state: State<App>) -> Answer<Settings> {
+    let sound = {
+        let _busy = Busy::take(&state)?;
+        let name = state.shared.settings.read().unwrap().mic.clone();
+        let mut mic = audio::Input::open(audio::Want::Named(&name)).map_err(words)?;
+        let mut sound = vec![];
+        let rate = mic.rate;
+        while sound.len() < rate * 12 {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            mic.read(&mut sound);
+            if !mic.alive() { return Err("no_mic".into()); }
+        }
+        (sound, rate)
+    };
+    let peak = sound.0.iter().fold(0f32, |a, v| a.max(v.abs()));
+    if peak < 0.02 {
+        return Err("quiet".into());
+    }
+    let data = lt_core::dsp::to_i16(&sound.0.iter().map(|v| v * 0.8 / peak).collect::<Vec<_>>());
+    let path = settings::dir().join("my-voice.wav");
+    std::fs::write(&path, wav(&data, sound.1 as u32)).map_err(words)?;
+    change(app.clone(), app.state(), json!({"voice_sample": path}))
+}
+
+fn wav(data: &[i16], rate: u32) -> Vec<u8> {
+    let size = data.len() as u32 * 2;
+    let mut out = Vec::with_capacity(44 + size as usize);
+    out.extend(b"RIFF");
+    out.extend((36 + size).to_le_bytes());
+    out.extend(b"WAVEfmt ");
+    out.extend(16u32.to_le_bytes());
+    out.extend([1u8, 0, 1, 0]); // PCM, one channel
+    out.extend(rate.to_le_bytes());
+    out.extend((rate * 2).to_le_bytes());
+    out.extend([2u8, 0, 16, 0]);
+    out.extend(b"data");
+    out.extend(size.to_le_bytes());
+    data.iter().for_each(|v| out.extend(v.to_le_bytes()));
+    out
+}
+
+#[tauri::command(async)]
+fn delete_voice(app: AppHandle, state: State<App>) -> Answer<Settings> {
+    let path = state.shared.settings.read().unwrap().voice_sample.clone();
+    if !path.is_empty() { let _ = std::fs::remove_file(path); }
+    change(app.clone(), app.state(), json!({"voice_sample": ""}))
+}
+
+#[tauri::command]
+fn save_profile(app: AppHandle, state: State<App>, name: String) -> Answer<Settings> {
+    let s = state.shared.settings.read().unwrap().clone();
+    let mut all = s.profiles.clone();
+    all.insert(name, s.profile());
+    change(app.clone(), app.state(), json!({"profiles": all}))
+}
+
+/// Only addresses from this list can be opened.
+#[tauri::command]
+fn open(app: AppHandle, name: String) -> Answer<()> {
+    let url = match name.as_str() {
+        "gemini" => "https://aistudio.google.com/apikey",
+        "openai" => "https://platform.openai.com/api-keys",
+        "palabra" => "https://platform.palabra.ai",
+        "cable" => "https://vb-audio.com/Cable/",
+        "driver" => "https://www.nvidia.com/Download/index.aspx",
+        "sound" => "ms-settings:sound",
+        "privacy" => "ms-settings:privacy-microphone",
+        _ => return Err("link".into()),
+    };
+    app.opener().open_url(url, None::<&str>).map_err(words)
+}
+
+// ---- windows -----------------------------------------------------------------------------
+
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return;
+    }
+    let made = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+        .title("LiveTranslate").inner_size(1040.0, 720.0).min_inner_size(760.0, 560.0).center().build();
+    if let Err(e) = made { log::error!("window: {e}"); }
+}
+
+fn show_overlay(app: &AppHandle, on: bool) {
+    if let Some(w) = app.get_webview_window("overlay") {
+        if !on { let _ = w.close(); }
+        return;
+    }
+    if !on { return; }
+    let made = WebviewWindowBuilder::new(app, "overlay", WebviewUrl::App("overlay.html".into()))
+        .title("LiveTranslate").inner_size(820.0, 190.0).transparent(true).decorations(false).shadow(false)
+        .always_on_top(true).skip_taskbar(true).focused(false).resizable(true).build();
+    match made {
+        Ok(w) => if let Ok(Some(m)) = w.primary_monitor() {
+            let (screen, size) = (m.size(), w.outer_size().unwrap_or_default());
+            let x = screen.width.saturating_sub(size.width) / 2;
+            let y = screen.height.saturating_sub(size.height + 90);
+            let _ = w.set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
+        },
+        Err(e) => log::error!("overlay: {e}"),
+    }
+}
+
+fn tray(app: &AppHandle, hebrew: bool) -> tauri::Result<()> {
+    let t = |he: &'static str, en: &'static str| if hebrew { he } else { en };
+    let show = MenuItem::with_id(app, "show", t("פתיחה", "Open"), true, None::<&str>)?;
+    let run = MenuItem::with_id(app, "run", t("התחלה / עצירה", "Start / stop"), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", t("יציאה", "Quit"), true, None::<&str>)?;
+    TrayIconBuilder::new().icon(app.default_window_icon().unwrap().clone()).tooltip("LiveTranslate")
+        .menu(&Menu::with_items(app, &[&show, &run, &quit])?).show_menu_on_left_click(false)
+        .on_menu_event(|app, e| match e.id().as_ref() {
+            "show" => show_main(app),
+            "run" => {
+                let app = app.clone();
+                std::thread::spawn(move || if running(&app) { end(&app) } else if let Err(code) = begin(&app) {
+                    show_main(&app);
+                    std::thread::sleep(std::time::Duration::from_millis(900)); // the new window has to load
+                    tell(&app, "error", json!({"code": code, "detail": "", "incoming": false}));
+                });
+            }
+            _ => app.exit(0),
+        })
+        .on_tray_icon_event(|tray, e| if let TrayIconEvent::Click { button: MouseButton::Left, .. } = e {
+            show_main(tray.app_handle());
+        }).build(app)?;
+    Ok(())
+}
+
+fn main() {
+    let log_path = settings::dir().join("app.log");
+    if std::fs::metadata(&log_path).is_ok_and(|m| m.len() > 1_000_000) {
+        let _ = std::fs::remove_file(&log_path);
+    }
+    if let Ok(file) = std::fs::OpenOptions::new().create(true).append(true).open(&log_path) {
+        let config = simplelog::ConfigBuilder::new().add_filter_allow_str("lt_core").add_filter_allow_str("livetranslate").build();
+        let _ = simplelog::WriteLogger::init(log::LevelFilter::Info, config, file);
+    }
+    let s = Settings::load();
+    let hebrew = s.ui == "he";
+    let keys: hotkeys::Bindings = Arc::new(Mutex::new(s.hotkeys.clone()));
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("runtime");
+    let state = App { shared: Shared::new(s), pipeline: Mutex::new(None), transcript: Default::default(),
+        status: Mutex::new("stopped"), keys: keys.clone(), runtime, busy: AtomicBool::new(false),
+        installing: AtomicBool::new(false), cancel: AtomicBool::new(false) };
+
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(state)
+        .invoke_handler(tauri::generate_handler![load, change, save_key, devices, levels, usage, start, stop, set_mode,
+            clear_text, save_text, check_computer, check_local, choose_folder, install_local, cancel_install,
+            remove_local, record_voice, delete_voice, save_profile, open])
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            tray(&handle, hebrew)?;
+            show_main(&handle);
+            if handle.state::<App>().shared.settings.read().unwrap().overlay {
+                show_overlay(&handle, true);
+            }
+            hotkeys::start(keys, move |name, down| on_hotkey(&handle, name, down));
+            Ok(())
+        })
+        .on_window_event(|w, e| if let (WindowEvent::Destroyed, "main") = (e, w.label()) {
+            // While translating, closing the window only frees its memory. The tray icon stays.
+            if !running(w.app_handle()) && !w.state::<App>().installing.load(Relaxed) {
+                w.app_handle().exit(0);
+            }
+        })
+        .build(tauri::generate_context!()).expect("the app could not start");
+    app.run(|app, e| match e {
+        RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+        RunEvent::Exit => {
+            let state: State<App> = app.state();
+            state.cancel.store(true, Relaxed);
+            drop(state.pipeline.lock().unwrap().take());
+        }
+        _ => {}
+    });
+}

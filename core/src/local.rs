@@ -1,0 +1,379 @@
+//! The optional local engine: installs into a folder the user chooses, and runs from there.
+//! It is a separate program, so the app itself stays small and its memory is freed on stop.
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::time::Duration;
+
+use anyhow::{anyhow, bail, Context, Result};
+use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::sync::{mpsc, watch};
+
+use crate::engine::{Event, Mode, Sink};
+use crate::settings::Settings;
+
+const PORT: u16 = 11_535; // our own Ollama, apart from one the user may already have
+const MODEL: &str = "translategemma:4b";
+const VERSION: u32 = 1;
+const MARKER: &str = "livetranslate-engine.json";
+const FILES: [(&str, &str); 3] = [
+    ("worker.py", include_str!("../../local_engine/worker.py")),
+    ("requirements.txt", include_str!("../../local_engine/requirements.txt")),
+    ("overrides.txt", include_str!("../../local_engine/overrides.txt")),
+];
+
+pub fn installed(root: &Path) -> bool {
+    std::fs::read_to_string(root.join(MARKER)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .is_some_and(|v| v["version"] == VERSION && v["ready"] == true) && python(root).exists()
+}
+
+fn python(root: &Path) -> PathBuf {
+    root.join(if cfg!(windows) { "env/Scripts/python.exe" } else { "env/bin/python" })
+}
+
+fn exe(path: PathBuf) -> PathBuf {
+    if cfg!(windows) { path.with_extension("exe") } else { path }
+}
+
+fn hidden(command: &mut std::process::Command) -> &mut std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // no console window
+    }
+    command
+}
+
+/// Everything that the engine downloads stays in its own folder.
+fn environment(root: &Path) -> Vec<(&'static str, String)> {
+    let at = |p: &str| root.join(p).to_string_lossy().into_owned();
+    vec![("UV_CACHE_DIR", at("cache/uv")), ("UV_PYTHON_INSTALL_DIR", at("python")),
+         ("UV_PYTHON_PREFERENCE", "only-managed".into()), ("UV_NO_PROGRESS", "1".into()),
+         ("HF_HOME", at("models/speech")), ("HF_HUB_DISABLE_TELEMETRY", "1".into()),
+         ("OLLAMA_MODELS", at("models/translation")), ("OLLAMA_HOST", format!("127.0.0.1:{PORT}")),
+         ("LIVETRANSLATE_OLLAMA", format!("http://127.0.0.1:{PORT}")),
+         ("PYTHONUTF8", "1".into()), ("PYTHONIOENCODING", "utf-8".into())]
+}
+
+/// Ends the program when dropped, and when the app itself crashes.
+pub struct Child(std::process::Child);
+
+impl Child {
+    fn start(command: &mut std::process::Command) -> Result<Self> {
+        let child = hidden(command).spawn()?;
+        #[cfg(windows)]
+        tie(std::os::windows::io::AsRawHandle::as_raw_handle(&child));
+        Ok(Self(child))
+    }
+}
+
+impl Drop for Child {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        let _ = hidden(std::process::Command::new("taskkill").args(["/T", "/F", "/PID", &self.0.id().to_string()])
+            .stdout(Stdio::null()).stderr(Stdio::null())).status();
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[cfg(windows)]
+fn tie(process: std::os::windows::io::RawHandle) {
+    use windows_sys::Win32::System::JobObjects::*;
+    static JOB: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    unsafe {
+        let job = *JOB.get_or_init(|| {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info as *const _ as *const _,
+                                    std::mem::size_of_val(&info) as u32);
+            job as usize
+        });
+        AssignProcessToJobObject(job as _, process as _);
+    }
+}
+
+fn start_ollama(root: &Path) -> Result<Child> {
+    let port_open = || std::net::TcpStream::connect_timeout(
+        &([127, 0, 0, 1], PORT).into(), Duration::from_millis(300)).is_ok();
+    if port_open() {
+        bail!("port {PORT} is already in use");
+    }
+    let mut child = Child::start(std::process::Command::new(exe(root.join("ollama/ollama"))).arg("serve")
+        .envs(environment(root)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()))?;
+    for _ in 0..100 {
+        std::thread::sleep(Duration::from_millis(200));
+        if port_open() {
+            return Ok(child);
+        }
+        if let Some(status) = child.0.try_wait()? {
+            bail!("ollama ended: {status}");
+        }
+    }
+    bail!("ollama did not start")
+}
+
+// ---- installation ------------------------------------------------------------------------
+
+pub type Progress<'a> = &'a (dyn Fn(u8, &str) + Sync);
+
+fn step(cancel: &AtomicBool) -> Result<()> {
+    if cancel.load(Relaxed) { bail!("cancelled") } else { Ok(()) }
+}
+
+/// Runs a program and passes on its output, line by line.
+fn run_tool(command: &mut std::process::Command, line: &(dyn Fn(&str) + Sync), cancel: &AtomicBool) -> Result<()> {
+    let mut child = Child::start(command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()))?;
+    let (out, err) = (child.0.stdout.take().unwrap(), child.0.stderr.take().unwrap());
+    let last = std::sync::Mutex::new(String::new());
+    let read = |mut source: Box<dyn Read + Send>| {
+        let (mut pending, mut chunk) = (vec![], [0u8; 4096]);
+        while let Ok(n) = source.read(&mut chunk) {
+            if n == 0 { break; }
+            pending.extend_from_slice(&chunk[..n]);
+            while let Some(at) = pending.iter().position(|b| *b == b'\n' || *b == b'\r') {
+                let text = plain(&String::from_utf8_lossy(&pending[..at]));
+                pending.drain(..=at);
+                if !text.is_empty() {
+                    line(&text);
+                    *last.lock().unwrap() = text;
+                }
+            }
+        }
+    };
+    let status = std::thread::scope(|s| {
+        s.spawn(|| read(Box::new(out)));
+        s.spawn(|| read(Box::new(err)));
+        loop {
+            if let Some(status) = child.0.try_wait()? {
+                return Ok::<_, anyhow::Error>(status);
+            }
+            if cancel.load(Relaxed) {
+                #[cfg(windows)]
+                let _ = hidden(std::process::Command::new("taskkill").args(["/T", "/F", "/PID", &child.0.id().to_string()])).output();
+                let _ = child.0.kill();
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    })?;
+    step(cancel)?;
+    if !status.success() {
+        bail!("{} ({status})", last.lock().unwrap());
+    }
+    Ok(())
+}
+
+/// Removes terminal colours and cursor movements.
+fn plain(text: &str) -> String {
+    let re = regex_lite::Regex::new(r"\x1b\[[0-9;?]*[A-Za-z]").unwrap();
+    re.replace_all(text, "").trim().to_string()
+}
+
+/// Windows has curl and tar built in since version 1803.
+fn download(url: &str, to: &Path, cancel: &AtomicBool, line: &(dyn Fn(&str) + Sync)) -> Result<()> {
+    let finished = AtomicBool::new(false);
+    std::thread::scope(|s| {
+        s.spawn(|| while !finished.load(Relaxed) {
+            std::thread::sleep(Duration::from_millis(700));
+            if let Ok(m) = std::fs::metadata(to) { line(&format!("{} MB", m.len() >> 20)); }
+        });
+        let result = run_tool(std::process::Command::new("curl").args(["-fsSL", "--retry", "3", "--proto", "=https", "-o"])
+            .arg(to).arg(url), &|t| line(t), cancel);
+        finished.store(true, Relaxed);
+        result
+    }).with_context(|| format!("download {url}"))
+}
+
+fn hash(path: &Path) -> Result<String> {
+    let mut file = std::fs::File::open(path)?;
+    let (mut sha, mut chunk) = (Sha256::new(), vec![0u8; 1 << 20]);
+    loop {
+        let n = file.read(&mut chunk)?;
+        if n == 0 { break; }
+        sha.update(&chunk[..n]);
+    }
+    Ok(sha.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Finds the checksum of `name` in a list such as "abc123  ./name".
+fn listed(sums: &str, name: &str) -> Option<String> {
+    sums.lines().find_map(|l| {
+        let mut words = l.split_whitespace();
+        let sum = words.next()?;
+        let file = words.next().unwrap_or(name).trim_start_matches(['*', '.', '/']);
+        (file == name && sum.len() == 64).then(|| sum.to_lowercase())
+    })
+}
+
+fn fetch_archive(root: &Path, base: &str, name: &str, sums: &str, to: &str, cancel: &AtomicBool,
+                 line: &(dyn Fn(&str) + Sync)) -> Result<()> {
+    let (archive, list) = (root.join(name), root.join("checksum.txt"));
+    download(&format!("{base}/{sums}"), &list, cancel, &|_| {})?;
+    let expected = listed(&std::fs::read_to_string(&list)?, name).ok_or_else(|| anyhow!("no checksum for {name}"))?;
+    download(&format!("{base}/{name}"), &archive, cancel, line)?;
+    if hash(&archive)? != expected {
+        let _ = std::fs::remove_file(&archive);
+        bail!("{name}: the download is damaged (checksum mismatch)");
+    }
+    let folder = root.join(to);
+    std::fs::create_dir_all(&folder)?;
+    run_tool(std::process::Command::new("tar").arg("-xf").arg(&archive).arg("-C").arg(&folder), line, cancel)?;
+    let _ = std::fs::remove_file(archive);
+    let _ = std::fs::remove_file(list);
+    Ok(())
+}
+
+pub fn install(root: &Path, progress: Progress, cancel: &AtomicBool) -> Result<()> {
+    std::fs::create_dir_all(root).context("folder")?;
+    let used = std::fs::read_dir(root)?.next().is_some();
+    if used && !root.join(MARKER).exists() {
+        bail!("not_empty"); // never mix with the user's files, because removal deletes the folder
+    }
+    std::fs::write(root.join(MARKER), json!({"version": VERSION, "ready": false}).to_string())?;
+    for (name, text) in FILES {
+        std::fs::write(root.join(name), text)?;
+    }
+    let uv = exe(root.join("tools/uv"));
+    if !uv.exists() {
+        progress(2, "uv");
+        fetch_archive(root, "https://github.com/astral-sh/uv/releases/latest/download", "uv-x86_64-pc-windows-msvc.zip",
+                      "uv-x86_64-pc-windows-msvc.zip.sha256", "tools", cancel, &|t| progress(2, t))?;
+    }
+    if !exe(root.join("ollama/ollama")).exists() {
+        progress(5, "Ollama");
+        fetch_archive(root, "https://github.com/ollama/ollama/releases/latest/download", "ollama-windows-amd64.zip",
+                      "sha256sum.txt", "ollama", cancel, &|t| progress(8, t))?;
+    }
+    let tool = || { let mut c = std::process::Command::new(&uv); c.envs(environment(root)).current_dir(root); c };
+    progress(22, "Python 3.11");
+    run_tool(tool().args(["venv", "--clear", "--python", "3.11", "env"]), &|t| progress(24, t), cancel)?;
+    progress(28, "PyTorch");
+    run_tool(tool().args(["pip", "install", "--python"]).arg(python(root)).args([
+        "--index-strategy", "unsafe-best-match", "--extra-index-url", "https://download.pytorch.org/whl/cu128",
+        "-r", "requirements.txt", "--override", "overrides.txt"]), &|t| progress(40, t), cancel)?;
+    progress(60, MODEL);
+    let server = start_ollama(root)?;
+    run_tool(std::process::Command::new(exe(root.join("ollama/ollama"))).args(["pull", MODEL])
+        .envs(environment(root)), &|t| progress(70, t), cancel)?;
+    progress(80, "Whisper, Chatterbox");
+    run_tool(std::process::Command::new(python(root)).args(["-u", "worker.py", "--self-test"])
+        .envs(environment(root)).current_dir(root), &|t| progress(90, t), cancel)?;
+    drop(server);
+    let _ = std::fs::remove_dir_all(root.join("cache"));
+    std::fs::write(root.join(MARKER), json!({"version": VERSION, "ready": true}).to_string())?;
+    progress(100, "OK");
+    Ok(())
+}
+
+/// Deletes only a folder that this app created.
+pub fn remove(root: &Path) -> Result<()> {
+    if !root.join(MARKER).exists() {
+        bail!("not an engine folder");
+    }
+    Ok(std::fs::remove_dir_all(root)?)
+}
+
+// ---- running -----------------------------------------------------------------------------
+
+pub async fn run(s: Settings, audio: mpsc::Receiver<Vec<i16>>, mut stop: watch::Receiver<bool>, sink: Sink) {
+    sink(Event::Connecting);
+    let root = s.local_root();
+    if !installed(&root) {
+        sink(Event::Failed("local_missing".into(), String::new()));
+        return;
+    }
+    let folder = root.clone();
+    let server = tokio::task::spawn_blocking(move || start_ollama(&folder)).await;
+    let _server = match server {
+        Ok(Ok(child)) => child,
+        Ok(Err(e)) => return sink(Event::Failed("local".into(), e.to_string())),
+        Err(e) => return sink(Event::Failed("local".into(), e.to_string())),
+    };
+    if *stop.borrow() {
+        return;
+    }
+    let mut command = std::process::Command::new(python(&root));
+    command.args(["-u", "worker.py"]).envs(environment(&root)).current_dir(&root);
+    let result = talk(command, &s, audio, &mut stop, &sink, &root.join("worker.log")).await;
+    if let Err(e) = result {
+        sink(Event::Failed("local".into(), e.to_string()));
+    }
+}
+
+pub async fn talk(mut command: std::process::Command, s: &Settings, mut audio: mpsc::Receiver<Vec<i16>>,
+                  stop: &mut watch::Receiver<bool>, sink: &Sink, log: &Path) -> Result<()> {
+    hidden(&mut command);
+    let mut child = tokio::process::Command::from(command).stdin(Stdio::piped()).stdout(Stdio::piped())
+        .stderr(std::fs::File::create(log)?).kill_on_drop(true).spawn()?;
+    #[cfg(windows)]
+    if let Some(h) = child.raw_handle() { tie(h); }
+    let mut input = child.stdin.take().unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let config = json!({"t": "config", "source": s.source, "target": s.target, "voice": s.voice_sample, "glossary": s.glossary});
+    input.write_all(format!("{config}\n").as_bytes()).await?;
+    let mut ready = false;
+    loop {
+        tokio::select! {
+            _ = stop.changed() => { let _ = child.kill().await; return Ok(()); }
+            block = audio.recv() => match block {
+                None => { let _ = child.kill().await; return Ok(()); }
+                Some(pcm) if ready => {
+                    let bytes: Vec<u8> = pcm.iter().flat_map(|v| v.to_le_bytes()).collect();
+                    let line = format!("{{\"t\":\"audio\",\"d\":\"{}\"}}\n", B64.encode(bytes));
+                    if input.write_all(line.as_bytes()).await.is_err() { ready = false; }
+                }
+                Some(_) => {}
+            },
+            line = lines.next_line() => {
+                let Some(line) = line? else {
+                    let status = child.wait().await?;
+                    bail!("{status}. {}", log.display());
+                };
+                let Ok(m) = serde_json::from_str::<Value>(&line) else { continue };
+                let words = || format!("{} ", m["text"].as_str().unwrap_or(""));
+                match m["t"].as_str().unwrap_or("") {
+                    "ready" => { ready = true; sink(Event::Ready); }
+                    "source" => sink(Event::Text { target: false, text: words(), mode: Mode::Append }),
+                    "target" => sink(Event::Text { target: true, text: words(), mode: Mode::Append }),
+                    "audio" => {
+                        let bytes = B64.decode(m["d"].as_str().unwrap_or(""))?;
+                        let pcm = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+                        sink(Event::Audio(pcm, m["sr"].as_u64().unwrap_or(24_000) as usize));
+                    }
+                    "error" => bail!("{}", m["text"].as_str().unwrap_or("")),
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checksums_and_terminal_text() {
+        let sum = "a".repeat(64);
+        assert_eq!(listed(&format!("{sum}  ./x.zip\n"), "x.zip"), Some(sum.clone()));
+        assert_eq!(listed(&format!("{sum} *y.zip"), "x.zip"), None);
+        assert_eq!(listed(&sum, "x.zip"), Some(sum));
+        assert_eq!(plain("\x1b[?25lpulling 5%\x1b[K"), "pulling 5%");
+    }
+
+    #[test]
+    fn never_touches_a_folder_with_other_files() {
+        let root = std::env::temp_dir().join(format!("lt-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("photo.jpg"), "x").unwrap();
+        let e = install(&root, &|_, _| {}, &AtomicBool::new(false)).unwrap_err();
+        assert_eq!(e.to_string(), "not_empty");
+        assert!(remove(&root).is_err() && root.join("photo.jpg").exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+}

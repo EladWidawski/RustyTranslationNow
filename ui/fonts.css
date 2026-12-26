@@ -1,0 +1,5 @@
+@font-face{font-family:Rubik;font-weight:300 900;font-display:swap;src:url(fonts/rubik-latin-ext-wght-normal.woff2) format("woff2");unicode-range:U+100-24F,U+2BC,U+1E00-1EFF}
+@font-face{font-family:Rubik;font-weight:300 900;font-display:swap;src:url(fonts/rubik-cyrillic-wght-normal.woff2) format("woff2");unicode-range:U+400-45F,U+490-491,U+4B0-4B1,U+2116}
+@font-face{font-family:Rubik;font-weight:300 900;font-display:swap;src:url(fonts/rubik-arabic-wght-normal.woff2) format("woff2");unicode-range:U+600-6FF,U+FB50-FDFF,U+FE70-FEFF}
+@font-face{font-family:Rubik;font-weight:300 900;font-display:swap;src:url(fonts/rubik-hebrew-wght-normal.woff2) format("woff2");unicode-range:U+590-5FF,U+20AA,U+FB1D-FB4F}
+@font-face{font-family:Rubik;font-weight:300 900;font-display:swap;src:url(fonts/rubik-latin-wght-normal.woff2) format("woff2");unicode-range:U+0-FF,U+131,U+152-153,U+2000-206F,U+20AC,U+2122,U+2212}

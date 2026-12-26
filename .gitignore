@@ -1,0 +1,7 @@
+target/
+dist/
+node_modules/
+src-tauri/gen/
+__pycache__/
+*.pyc
+_to_delete/

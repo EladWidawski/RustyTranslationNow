@@ -1,0 +1,82 @@
+<p align="center"><img src="../../docs/banner.svg" alt="RustyTranslationNow" width="100%"></p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-3b4a9c?style=for-the-badge" alt="Windows 10 | 11">
+  <img src="https://img.shields.io/badge/Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
+  <img src="https://img.shields.io/badge/languages-78-2f8f6b?style=for-the-badge" alt="78 languages">
+  <img src="https://img.shields.io/badge/license-all%20rights%20reserved-9c2f5c?style=for-the-badge" alt="All rights reserved">
+</p>
+
+<p align="center">
+<img src="../../ui/flags/us.svg" width="18" alt=""> <a href="../../README.md">English</a> &nbsp;
+<img src="../../ui/flags/il.svg" width="18" alt=""> <a href="README.he.md">עברית</a> &nbsp;
+<img src="../../ui/flags/cn.svg" width="18" alt=""> <a href="README.zh.md">中文</a> &nbsp;
+<img src="../../ui/flags/jp.svg" width="18" alt=""> <b>日本語</b> &nbsp;
+<img src="../../ui/flags/ru.svg" width="18" alt=""> <a href="README.ru.md">Русский</a> &nbsp;
+<img src="../../ui/flags/ua.svg" width="18" alt=""> <a href="README.uk.md">Українська</a> &nbsp;
+<img src="../../ui/flags/es.svg" width="18" alt=""> <a href="README.es.md">Español</a> &nbsp;
+<img src="../../ui/flags/de.svg" width="18" alt=""> <a href="README.de.md">Deutsch</a> &nbsp;
+<img src="../../ui/flags/pl.svg" width="18" alt=""> <a href="README.pl.md">Polski</a> &nbsp;
+<img src="../../ui/flags/fr.svg" width="18" alt=""> <a href="README.fr.md">Français</a>
+</p>
+
+<h3 align="center">自分の言語で話すだけ。Discord、Zoom、ゲームの相手には相手の言語で届きます。</h3>
+<p align="center">個人利用は無料。Windows 10 / 11 対応。お使いのパソコン上で動作し、当方のサーバーは経由しません。</p>
+
+<p align="center"><img src="../../docs/screenshot.png" alt="LiveTranslate" width="820"></p>
+
+## ⚡ 仕組み
+
+```mermaid
+flowchart LR
+    A["あなたのマイク"] --> B["ノイズ除去"] --> C["リアルタイム翻訳"] --> D["仮想マイク"] --> E["Discord、Zoom、ゲーム"]
+    style A fill:#3b4a9c,stroke:#3b4a9c,color:#ffffff
+    style B fill:#4c5fd0,stroke:#4c5fd0,color:#ffffff
+    style C fill:#b7410e,stroke:#b7410e,color:#ffffff
+    style D fill:#9c2f5c,stroke:#9c2f5c,color:#ffffff
+    style E fill:#2f8f6b,stroke:#2f8f6b,color:#ffffff
+```
+
+## ✨ 機能
+
+- 🎙️ **3つのモード：** 翻訳、自分の声、ミュート。グローバルホットキーとプッシュトゥトークに対応
+- 💬 **ライブ字幕**。他のウィンドウの上にも表示可能（ゲームはボーダーレスモード）
+- 👂 **相手の話も理解：** 相手の発言をあなたの言語の字幕で表示（クラウドエンジン）
+- 🔊 **クリアな音声：** ノイズ除去を内蔵。自分の声の確認も可能
+- 🗣️ **あなたの声：** ローカルエンジンと Palabra で音声クローンに対応
+- 🎛️ **管理も安心：** 有料エンジンの1日の上限、プロファイル、文字起こしの書き出し
+- 🪶 **軽量：** 翻訳中にウィンドウを閉じるとメモリを解放し、アプリはトレイに残ります
+
+## 🚀 インストール
+
+1. [**Releases**](../../../../releases) からインストーラーをダウンロードして実行します。アプリ名は **LiveTranslate** です。
+2. 無料の仮想マイク [**VB-CABLE**](https://vb-audio.com/Cable/) を管理者としてインストールし、再起動します。
+3. **Settings > Engine** を開き、エンジンを選んでキーを貼り付けます。
+4. **Computer check** を開きます。必要なものをすべて確認し、直すべき点を示します。
+5. Discord で **設定 > 音声・ビデオ > 入力デバイス** を開き、**CABLE Output** を選びます。そこのノイズ抑制はオフにします。
+
+> [!WARNING]
+> インストーラーにはコード署名がないため、Windows が警告を表示する場合があります。**詳細情報**、**実行** の順に選んでください。`SHA256SUMS.txt` でファイルを検証できます。
+
+## 🧠 翻訳エンジン
+
+| エンジン | 料金 | 相手に届く言語数 | 必要なもの |
+|---|---|:---:|---|
+| 🔵 **Google Gemini** | 無料（上限あり） | **78** | 無料のキー |
+| 🟢 **OpenAI** | 1時間あたり約 $2 | **13** | API キー |
+| 🟣 **Palabra AI** | 1時間あたり約 $2.40 | **約 35** | API キー |
+| 🟠 **自分のパソコン** | 無料（上限なし） | **25** | 8GB の NVIDIA グラフィックカード、メモリ 16GB、ディスク 25GB |
+
+> [!NOTE]
+> API キーは ChatGPT や Gemini のサブスクリプションとは別のものです。Gemini の無料枠では、Google が音声を製品の改善に使用する場合があります。キーのプロジェクトで課金が無効なら、請求は発生しません。ローカルエンジンでは、話した内容がパソコンの外に出ることはありません。
+
+## ⏱️ 遅延について
+
+アプリによる遅延はごくわずかです。残りは翻訳サービスによるもので、文の一部を先に聞く必要があるため、およそ **1〜3秒** を見込んでください。実際の遅延はウィンドウに表示されます。
+
+> [!TIP]
+> 相手には翻訳音声であることを伝え、音声サンプルは自分の声だけを録音してください。
+
+## 📜 ライセンス
+
+**Copyright © 2026 EladCo16. All rights reserved.** ソースコードは、読んで確認できるように公開しています。アプリは無料で使えますが、コードを競合製品の作成に使うこと、再配布や販売をすることはできません。条件の全文は [LICENSE](../../LICENSE) をご覧ください。サードパーティの部分にはそれぞれのライセンスが適用されます：[THIRD_PARTY.md](../../THIRD_PARTY.md)。

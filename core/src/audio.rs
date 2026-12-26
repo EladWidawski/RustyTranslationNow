@@ -1,0 +1,219 @@
+//! Sound devices. Callbacks only copy to and from lock-free rings, so nothing can stall them.
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+use std::sync::Arc;
+
+use anyhow::{anyhow, Result};
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use serde::Serialize;
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Device {
+    pub name: String,
+    pub default: bool,
+    pub cable: bool,
+}
+
+pub fn is_cable(name: &str) -> bool {
+    let n = name.to_lowercase();
+    n.contains("cable input") || n.contains("cable output") || n.contains("cable in ")
+}
+
+fn name_of(d: &cpal::Device) -> String {
+    d.description().map(|x| x.name().to_string()).unwrap_or_default()
+}
+
+fn find_all(input: bool) -> Vec<(cpal::Device, Device)> {
+    let host = cpal::default_host();
+    let default = if input { host.default_input_device() } else { host.default_output_device() };
+    let default = default.map(|d| name_of(&d)).unwrap_or_default();
+    let list: Vec<cpal::Device> = if input {
+        host.input_devices().map(|d| d.collect()).unwrap_or_default()
+    } else {
+        host.output_devices().map(|d| d.collect()).unwrap_or_default()
+    };
+    list.into_iter().filter_map(|d| {
+        let name = name_of(&d);
+        (!name.is_empty()).then(|| {
+            let info = Device { default: name == default, cable: is_cable(&name), name };
+            (d, info)
+        })
+    }).collect()
+}
+
+pub fn list(input: bool) -> Vec<Device> {
+    find_all(input).into_iter().map(|(_, i)| i).collect()
+}
+
+/// Which device to use. An empty name means the default, but never the virtual cable:
+/// recording our own output would loop forever.
+pub fn choose(devices: &[Device], name: &str) -> Option<usize> {
+    if !name.is_empty() {
+        return devices.iter().position(|d| d.name == name);
+    }
+    devices.iter().position(|d| d.default && !d.cable).or_else(|| devices.iter().position(|d| !d.cable))
+}
+
+/// The side of VB-CABLE that apps play into; Discord records from the other side.
+pub fn cable_playback(devices: &[Device]) -> Option<usize> {
+    let has = |key: &str| devices.iter().position(|d| {
+        let n = d.name.to_lowercase();
+        n.contains(key) && !n.contains("16ch")
+    });
+    has("cable input").or_else(|| has("cable in "))
+}
+
+pub fn cable_recording(devices: &[Device]) -> Option<usize> {
+    devices.iter().position(|d| d.name.to_lowercase().contains("cable output"))
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Want<'a> {
+    Named(&'a str),
+    Cable,
+}
+
+fn pick(input: bool, want: Want) -> Result<(cpal::Device, String)> {
+    let mut all = find_all(input);
+    let infos: Vec<Device> = all.iter().map(|(_, i)| i.clone()).collect();
+    let index = match want {
+        Want::Named(n) => choose(&infos, n),
+        Want::Cable if input => cable_recording(&infos),
+        Want::Cable => cable_playback(&infos),
+    };
+    let missing = match (want, input) {
+        (Want::Cable, _) => "no_cable",
+        (_, true) => "no_mic",
+        _ => "no_output",
+    };
+    let (device, info) = all.swap_remove(index.ok_or_else(|| anyhow!(missing))?);
+    Ok((device, info.name))
+}
+
+pub struct Input {
+    _stream: cpal::Stream,
+    ring: rtrb::Consumer<f32>,
+    pub rate: usize,
+    pub name: String,
+    alive: Arc<AtomicBool>,
+}
+
+impl Input {
+    pub fn open(want: Want) -> Result<Self> {
+        let (device, name) = pick(true, want)?;
+        let config = device.default_input_config()?.config();
+        Self::build(device, name, config)
+    }
+
+    /// What this output device is playing (Windows only).
+    pub fn loopback(output: &str) -> Result<Self> {
+        let (device, name) = pick(false, Want::Named(output))?;
+        let config = device.default_output_config()?.config();
+        Self::build(device, name, config)
+    }
+
+    fn build(device: cpal::Device, name: String, config: cpal::StreamConfig) -> Result<Self> {
+        let (rate, channels) = (config.sample_rate as usize, config.channels as usize);
+        let (mut tx, ring) = rtrb::RingBuffer::new(rate / 2);
+        let alive = Arc::new(AtomicBool::new(true));
+        let dead = alive.clone();
+        let used = channels.clamp(1, 2);
+        let stream = device.build_input_stream(config, move |data: &[f32], _: &_| {
+            for frame in data.chunks_exact(channels) {
+                let _ = tx.push(frame[..used].iter().sum::<f32>() / used as f32);
+            }
+        }, move |e| on_error(&dead, e), None)?;
+        stream.play()?;
+        Ok(Self { _stream: stream, ring, rate, name, alive })
+    }
+
+    pub fn read(&mut self, out: &mut Vec<f32>) {
+        while let Ok(v) = self.ring.pop() {
+            out.push(v);
+        }
+    }
+
+    pub fn alive(&self) -> bool {
+        self.alive.load(Relaxed)
+    }
+}
+
+fn on_error(alive: &AtomicBool, e: cpal::Error) {
+    // An overrun is only a glitch; everything else ends the stream. A dead stream may repeat itself.
+    if !matches!(e.kind(), cpal::ErrorKind::Xrun) && alive.swap(false, Relaxed) {
+        log::warn!("sound stream: {e}");
+    }
+}
+
+pub struct Output {
+    _stream: cpal::Stream,
+    ring: rtrb::Producer<f32>,
+    capacity: usize,
+    pub rate: usize,
+    pub name: String,
+    alive: Arc<AtomicBool>,
+    block: Arc<AtomicUsize>,
+}
+
+impl Output {
+    pub fn open(want: Want) -> Result<Self> {
+        let (device, name) = pick(false, want)?;
+        let config = device.default_output_config()?.config();
+        let (rate, channels) = (config.sample_rate as usize, config.channels as usize);
+        let capacity = rate / 2;
+        let (ring, mut rx) = rtrb::RingBuffer::new(capacity);
+        let alive = Arc::new(AtomicBool::new(true));
+        let dead = alive.clone();
+        let block = Arc::new(AtomicUsize::new(0));
+        let largest = block.clone();
+        let stream = device.build_output_stream(config, move |data: &mut [f32], _: &_| {
+            largest.fetch_max(data.len() / channels, Relaxed);
+            for frame in data.chunks_exact_mut(channels) {
+                let v = rx.pop().unwrap_or(0.0);
+                for (i, slot) in frame.iter_mut().enumerate() {
+                    *slot = if i < 2 { v } else { 0.0 };
+                }
+            }
+        }, move |e| on_error(&dead, e), None)?;
+        stream.play()?;
+        Ok(Self { _stream: stream, ring, capacity, rate, name, alive, block })
+    }
+
+    /// True while the ring holds less than the device may take before we run again.
+    pub fn hungry(&self) -> bool {
+        let queued = self.capacity - self.ring.slots();
+        let block = self.block.load(Relaxed);
+        queued < (self.rate / 50).max(block + self.rate / 100).min(self.capacity * 3 / 4)
+    }
+
+    pub fn write(&mut self, x: &[f32]) {
+        for v in x {
+            if self.ring.push(*v).is_err() {
+                break;
+            }
+        }
+    }
+
+    pub fn alive(&self) -> bool {
+        self.alive.load(Relaxed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dev(name: &str, default: bool) -> Device {
+        Device { name: name.into(), default, cable: is_cable(name) }
+    }
+
+    #[test]
+    fn never_picks_the_cable_as_microphone_or_the_16_channel_side() {
+        let d = [dev("CABLE Output (VB-Audio Virtual Cable)", true), dev("Mic", false)];
+        assert_eq!(choose(&d, ""), Some(1));
+        assert_eq!(choose(&d, "gone"), None);
+        assert_eq!(cable_recording(&d), Some(0));
+        let d = [dev("Speakers", true), dev("CABLE In 16ch (VB-Audio)", false), dev("CABLE Input (VB-Audio)", false)];
+        assert_eq!(cable_playback(&d), Some(2));
+        assert_eq!(cable_playback(&d[..2]), None);
+    }
+}

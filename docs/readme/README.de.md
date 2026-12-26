@@ -1,0 +1,82 @@
+<p align="center"><img src="../../docs/banner.svg" alt="RustyTranslationNow" width="100%"></p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-3b4a9c?style=for-the-badge" alt="Windows 10 | 11">
+  <img src="https://img.shields.io/badge/Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
+  <img src="https://img.shields.io/badge/languages-78-2f8f6b?style=for-the-badge" alt="78 languages">
+  <img src="https://img.shields.io/badge/license-all%20rights%20reserved-9c2f5c?style=for-the-badge" alt="All rights reserved">
+</p>
+
+<p align="center">
+<img src="../../ui/flags/us.svg" width="18" alt=""> <a href="../../README.md">English</a> &nbsp;
+<img src="../../ui/flags/il.svg" width="18" alt=""> <a href="README.he.md">עברית</a> &nbsp;
+<img src="../../ui/flags/cn.svg" width="18" alt=""> <a href="README.zh.md">中文</a> &nbsp;
+<img src="../../ui/flags/jp.svg" width="18" alt=""> <a href="README.ja.md">日本語</a> &nbsp;
+<img src="../../ui/flags/ru.svg" width="18" alt=""> <a href="README.ru.md">Русский</a> &nbsp;
+<img src="../../ui/flags/ua.svg" width="18" alt=""> <a href="README.uk.md">Українська</a> &nbsp;
+<img src="../../ui/flags/es.svg" width="18" alt=""> <a href="README.es.md">Español</a> &nbsp;
+<img src="../../ui/flags/de.svg" width="18" alt=""> <b>Deutsch</b> &nbsp;
+<img src="../../ui/flags/pl.svg" width="18" alt=""> <a href="README.pl.md">Polski</a> &nbsp;
+<img src="../../ui/flags/fr.svg" width="18" alt=""> <a href="README.fr.md">Français</a>
+</p>
+
+<h3 align="center">Sprich deine Sprache, und auf Discord, Zoom oder im Spiel hört man dich in der eigenen.</h3>
+<p align="center">Kostenlos für den privaten Gebrauch, für Windows 10 und 11. Die App läuft auf deinem Computer, ohne einen Server von uns dazwischen.</p>
+
+<p align="center"><img src="../../docs/screenshot.png" alt="LiveTranslate" width="820"></p>
+
+## ⚡ So funktioniert es
+
+```mermaid
+flowchart LR
+    A["Dein Mikrofon"] --> B["Rauschunterdrückung"] --> C["Live-Übersetzung"] --> D["Virtuelles Mikrofon"] --> E["Discord, Zoom, Spiele"]
+    style A fill:#3b4a9c,stroke:#3b4a9c,color:#ffffff
+    style B fill:#4c5fd0,stroke:#4c5fd0,color:#ffffff
+    style C fill:#b7410e,stroke:#b7410e,color:#ffffff
+    style D fill:#9c2f5c,stroke:#9c2f5c,color:#ffffff
+    style E fill:#2f8f6b,stroke:#2f8f6b,color:#ffffff
+```
+
+## ✨ Funktionen
+
+- 🎙️ **Drei Modi:** Übersetzung, eigene Stimme oder stumm, mit globalen Tastenkürzeln und Push-to-Talk
+- 💬 **Live-Untertitel**, auch schwebend über anderen Fenstern (Spiele im randlosen Modus)
+- 👂 **Andere verstehen:** Untertitel zu dem, was sie sagen, in deiner Sprache (Cloud-Engines)
+- 🔊 **Klarer Klang:** integrierte Rauschunterdrückung und die Option, dich selbst zu hören
+- 🗣️ **Deine Stimme:** Stimmklonen mit der lokalen Engine und Palabra
+- 🎛️ **Alles im Griff:** Tageslimit für kostenpflichtige Engines, Profile und Export von Transkripten
+- 🪶 **Schlank:** Wird das Fenster beim Übersetzen geschlossen, wird Speicher frei, und die App bleibt im Infobereich
+
+## 🚀 Installation
+
+1. Lade das Installationsprogramm unter [**Releases**](../../../../releases) herunter und starte es. Die App heißt **LiveTranslate**.
+2. Installiere das kostenlose virtuelle Mikrofon [**VB-CABLE**](https://vb-audio.com/Cable/) als Administrator und starte neu.
+3. Öffne **Settings > Engine**, wähle eine Engine und füge ihren Schlüssel ein.
+4. Öffne **Computer check**. Die Prüfung testet alles Nötige und sagt, was zu beheben ist.
+5. Öffne in Discord **Einstellungen > Sprache & Video > Eingabegerät** und wähle **CABLE Output**. Schalte dort die Rauschunterdrückung aus.
+
+> [!WARNING]
+> Das Installationsprogramm ist nicht signiert, daher kann Windows warnen. Wähle **Weitere Informationen** und dann **Trotzdem ausführen**. Mit `SHA256SUMS.txt` lässt sich die Datei prüfen.
+
+## 🧠 Engines
+
+| Engine | Kosten | Sprachen, die andere hören | Voraussetzung |
+|---|---|:---:|---|
+| 🔵 **Google Gemini** | Kostenlos, mit Kontingent | **78** | Ein kostenloser Schlüssel |
+| 🟢 **OpenAI** | Etwa $2 pro Stunde | **13** | Ein API-Schlüssel |
+| 🟣 **Palabra AI** | Etwa $2.40 pro Stunde | **Etwa 35** | Ein API-Schlüssel |
+| 🟠 **Auf meinem Computer** | Kostenlos, ohne Kontingent | **25** | NVIDIA-Karte mit 8 GB, 16 GB Arbeitsspeicher, 25 GB Speicherplatz |
+
+> [!NOTE]
+> Ein API-Schlüssel ist unabhängig von einem ChatGPT- oder Gemini-Abo. In der kostenlosen Stufe von Gemini darf Google dein Audio zur Verbesserung seiner Produkte nutzen. Ist die Abrechnung im Projekt des Schlüssels deaktiviert, entstehen keine Kosten. Mit der lokalen Engine verlässt nichts, was du sagst, deinen Computer.
+
+## ⏱️ Zur Verzögerung
+
+Die App selbst fügt nur einen Bruchteil einer Sekunde hinzu. Der Rest ist der Übersetzungsdienst, der erst einen Teil des Satzes hören muss. Rechne also mit ungefähr **einer bis drei Sekunden**. Das Fenster zeigt die tatsächliche Verzögerung.
+
+> [!TIP]
+> Sag den anderen, dass sie eine Übersetzung hören, und nimm nur Proben deiner eigenen Stimme auf.
+
+## 📜 Lizenz
+
+**Copyright © 2026 EladCo16. Alle Rechte vorbehalten.** Der Quellcode ist öffentlich, damit du ihn lesen und prüfen kannst. Du darfst die App kostenlos nutzen, aber den Code nicht für ein Konkurrenzprodukt verwenden, weiterverbreiten oder verkaufen. Die vollständigen Bedingungen stehen in [LICENSE](../../LICENSE). Für Komponenten Dritter gelten deren Lizenzen: [THIRD_PARTY.md](../../THIRD_PARTY.md).

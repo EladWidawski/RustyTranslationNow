@@ -1,0 +1,16 @@
+# Third-party components
+
+The project's own code is covered by [LICENSE](LICENSE). These parts have their own terms.
+
+| Part | Used for | Terms | How it arrives |
+|---|---|---|---|
+| [VB-CABLE](https://vb-cable.com) by VB-Audio | Virtual microphone | Donationware. If you find it useful, please support its author | The user downloads it |
+| Rust crates listed in `Cargo.lock` (Tauri, cpal, tokio and others) | The program | Mostly MIT or Apache-2.0, see each crate | Compiled in |
+| [RNNoise](https://github.com/xiph/rnnoise) through nnnoiseless | Noise removal | BSD-3-Clause | Compiled in |
+| [Rubik](https://github.com/googlefonts/rubik) | Font | OFL-1.1, see `ui/fonts/OFL.txt` | Included |
+| [flag-icons](https://github.com/lipis/flag-icons) | Flags | MIT, Copyright (c) 2013 Panayiotis Lipiridis | Included |
+| Gemini, OpenAI and Palabra APIs | Cloud translation | Each provider's terms | The user's own key |
+| [uv](https://github.com/astral-sh/uv), [Ollama](https://ollama.com), PyTorch | Local engine | MIT, Apache-2.0, BSD | Downloaded during local setup |
+| [TranslateGemma](https://ai.google.dev/gemma/terms) | Local translation | Gemma Terms of Use | Downloaded during local setup |
+| [ivrit.ai Whisper](https://huggingface.co/ivrit-ai/whisper-large-v3-turbo-ct2) | Hebrew recognition | Apache-2.0 | Downloaded during local setup |
+| [Chatterbox](https://github.com/resemble-ai/chatterbox) | Local voice | MIT. Its output carries an inaudible watermark | Downloaded during local setup |
