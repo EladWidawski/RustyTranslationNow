@@ -312,8 +312,13 @@ pub async fn run(s: Settings, audio: mpsc::Receiver<Vec<i16>>, mut stop: watch::
     if *stop.borrow() {
         return;
     }
+    // Always the worker of this version, also with an engine that an older version installed.
+    let worker = crate::settings::dir().join("worker.py");
+    if let Err(e) = std::fs::write(&worker, FILES[0].1) {
+        return sink(Event::Failed("local".into(), format!("{}: {e}", worker.display())));
+    }
     let mut command = std::process::Command::new(python(&root));
-    command.args(["-u", "worker.py"]).envs(environment(&root, port)).current_dir(&root);
+    command.arg("-u").arg(&worker).envs(environment(&root, port)).current_dir(&root);
     let result = talk(command, &s, audio, &mut stop, &sink, &root.join("worker.log")).await;
     if let Err(e) = result {
         sink(Event::Failed("local".into(), e.to_string()));
@@ -329,7 +334,7 @@ pub async fn talk(mut command: std::process::Command, s: &Settings, mut audio: m
     if let Some(h) = child.raw_handle() { tie(h); }
     let mut input = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-    let config = json!({"t": "config", "source": s.source, "target": s.target, "voice": s.voice_sample, "glossary": s.glossary});
+    let config = json!({"t": "config", "source": s.source, "target": s.target, "voice": s.voice_sample, "fast": s.local_fast, "glossary": s.glossary});
     input.write_all(format!("{config}\n").as_bytes()).await?;
     let mut ready = false;
     loop {
@@ -360,6 +365,13 @@ pub async fn talk(mut command: std::process::Command, s: &Settings, mut audio: m
                         let pcm = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
                         sink(Event::Audio(pcm, m["sr"].as_u64().unwrap_or(24_000) as usize));
                     }
+                    "steps" => {
+                        let steps = ["pause", "listen", "translate", "voice", "total"].map(|k| m[k].as_f64().unwrap_or(0.0) as f32);
+                        let [pause, listen, translate, voice, total] = steps;
+                        log::info!("local engine: pause {pause:.2} + listening {listen:.2} + translation {translate:.2} + voice {voice:.2} = {total:.2} s");
+                        sink(Event::Steps(steps));
+                    }
+                    "notice" => sink(Event::Notice(m["text"].as_str().unwrap_or("").into())),
                     "error" => bail!("{}", m["text"].as_str().unwrap_or("")),
                     _ => {}
                 }

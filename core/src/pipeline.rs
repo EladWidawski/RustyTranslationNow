@@ -23,6 +23,8 @@ pub enum Out {
     Status(&'static str),
     Text { kind: &'static str, text: String, mode: Mode },
     Latency(f32),
+    Steps([f32; 5]),
+    Notice(String),
     Error { code: String, detail: String, incoming: bool },
 }
 
@@ -291,6 +293,8 @@ impl Worker {
                 Event::Audio(pcm, rate) => { let _ = commands.send(Command::Voice(pcm, rate)); }
                 Event::Text { target, text, mode } =>
                     notify(Out::Text { kind: if target { "target" } else { "source" }, text, mode }),
+                Event::Steps(steps) => notify(Out::Steps(steps)),
+                Event::Notice(code) => notify(Out::Notice(code)),
                 Event::Failed(code, detail) => notify(Out::Error { code, detail, incoming: false }),
             }
         });
@@ -474,7 +478,8 @@ impl Worker {
         let mut sound = vec![];
         self.voice_rate.1.process(&dsp::to_f32(pcm), &mut sound);
         if dsp::db(&sound) > -45.0 {
-            if let Some(t) = self.spoke_at.take() {
+            // The local engine reports its own, exact times.
+            if let Some(t) = self.spoke_at.take().filter(|_| self.s.engine != "local") {
                 (self.notify)(Out::Latency(t.elapsed().as_secs_f32()));
             }
         }

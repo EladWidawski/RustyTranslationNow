@@ -2,7 +2,7 @@
 
 Runs in its own Python 3.11 environment. Protocol: one JSON object per line.
   in : {"t":"config",...} once, then {"t":"audio","d":base64 PCM16 mono 16 kHz}
-  out: ready | source | target | audio (PCM16, "sr") | error
+  out: ready | source | target | audio (PCM16, "sr", in parts) | steps (seconds) | notice | error
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import queue
 import re
 import sys
 import threading
+import time
 import traceback
 import urllib.request
 
@@ -34,6 +35,11 @@ NAMES = {
 }
 
 
+# Fast answers sooner; accurate waits for whole sentences and works longer on each step.
+FAST = {"silence": 0.3, "longest": 6.0, "beam": 1, "steps": 5, "first": 24, "next": 20}
+ACCURATE = {"silence": 0.6, "longest": 12.0, "beam": 5, "steps": 8, "first": 32, "next": 32}
+
+
 class Segmenter:
     """Cuts the stream into utterances. `find(audio)` returns [(start, end)] in samples."""
 
@@ -41,6 +47,7 @@ class Segmenter:
         self._find, self._silence = find, int(silence * SR)
         self._longest, self._step = int(longest * SR), int(step * SR)
         self._buffer, self._fresh = np.zeros(0, np.float32), 0
+        self.waited = 0.0  # seconds from the end of the last utterance until it was cut
 
     def feed(self, samples: np.ndarray) -> np.ndarray | None:
         self._buffer = np.concatenate([self._buffer, samples])
@@ -60,6 +67,7 @@ class Segmenter:
             end = spans[-2][1] if len(spans) > 1 else len(self._buffer)
         utterance = self._buffer[max(0, spans[0][0] - SR // 10): end]
         self._buffer = self._buffer[end:]
+        self.waited = len(self._buffer) / SR
         return utterance if len(utterance) >= SR * 0.3 else None
 
 
@@ -102,8 +110,174 @@ def sentences(text: str) -> list[str]:
     return out
 
 
+def speech_share(samples: np.ndarray) -> float:
+    """How much of a recording is louder than a whisper, from 0 to 1."""
+    frames = samples[: len(samples) // 1600 * 1600].reshape(-1, 1600)
+    return float((np.sqrt((frames ** 2).mean(axis=1)) > 0.006).mean()) if len(frames) else 0.0
+
+
+class Voice:
+    """Chatterbox, heard while it is still being made: speech tokens are turned into sound in
+    parts, and each part is blended into the one before it."""
+
+    LOOK_AHEAD = 3  # tokens that the sound model keeps back until more arrive
+    OVERLAP = 8  # mel frames of 20 ms that two parts share
+
+    def __init__(self, tts, steps: int = 5, first: int = 24, next: int = 20):
+        """`first` and `next` are the tokens in each part; 25 are one second of speech."""
+        import torch
+
+        self.torch, self.tts, self.steps, self.sr = torch, tts, steps, int(tts.sr)
+        self.first, self.next = first, next
+        flow = tts.s3gen.flow.decoder
+        noise = torch.randn(1, 80, 6000, device=tts.device)
+
+        def decode(mu, mask, n_timesteps, temperature=1.0, spks=None, cond=None, noised_mels=None, meanflow=False):
+            # The same noise for every part of a sentence, or its parts would not fit together.
+            span = torch.linspace(0, 1, n_timesteps + 1, device=mu.device, dtype=mu.dtype)
+            span = 1 - torch.cos(span * 0.5 * torch.pi)
+            z = noise[:, :, : mu.size(2)].to(mu.dtype)
+            # One sentence, no padding. The library's own mask is too long for an unfinished one.
+            mask = torch.ones_like(mu[:, :1])
+            return flow.solve_euler(z, t_span=span, mu=mu, mask=mask, spks=spks, cond=cond, meanflow=False), None
+
+        flow.forward = decode
+        self.speed_up(tts.t3.tfmr)
+        size = self.OVERLAP * 480
+        fade = np.hamming(2 * size).astype(np.float32)
+        self.fade_in, self.fade_out = fade[:size], fade[size:]
+
+    @staticmethod
+    def speed_up(model):
+        """Slow attention, which also reports its weights, only in the layers that are watched.
+        The results are the same."""
+        import copy
+
+        from chatterbox.models.t3.inference.alignment_stream_analyzer import LLAMA_ALIGNED_HEADS
+
+        watched = copy.copy(model.config)
+        watched._attn_implementation = "eager"
+        for layer, _ in LLAMA_ALIGNED_HEADS:
+            model.layers[layer].self_attn.config = watched
+        plain = model.forward
+
+        def forward(*args, **options):
+            single = options["inputs_embeds"].size(1) == 1  # the first step also needs a mask
+            model.config._attn_implementation = "sdpa" if single else "eager"
+            return plain(*args, **options)
+
+        model.forward = forward
+
+    def use_voice(self, path: str):
+        self.tts.prepare_conditionals(path)
+
+    def reference(self) -> dict:
+        """The voice to imitate, at most 4 seconds of it: every part of a sentence goes through it again."""
+        voice = self.tts.conds.gen
+        n = min(100, voice["prompt_token"].size(1), voice["prompt_feat"].size(1) // 2)
+        return {**voice, "prompt_token": voice["prompt_token"][:, -n:], "prompt_feat": voice["prompt_feat"][:, -2 * n:],
+                "prompt_token_len": self.torch.full_like(voice["prompt_token_len"], n)}
+
+    def tokens(self, text: str, language: str):
+        """Speech tokens, one by one. The library's own loop, which only returns at the end and
+        leaves its hooks behind, so that every sentence was slower than the one before."""
+        import torch.nn.functional as F
+        from chatterbox.models.t3.inference.alignment_stream_analyzer import LLAMA_ALIGNED_HEADS, AlignmentStreamAnalyzer
+        from chatterbox.models.t3.inference.t3_hf_backend import T3HuggingfaceBackend
+        from chatterbox.mtl_tts import punc_norm
+        from transformers.generation.logits_process import MinPLogitsWarper, RepetitionPenaltyLogitsProcessor
+
+        torch, t3 = self.torch, self.tts.t3
+        ids = self.tts.tokenizer.text_to_tokens(punc_norm(text), language_id=language).to(self.tts.device)
+        ids = F.pad(F.pad(torch.cat([ids, ids]), (1, 0), value=t3.hp.start_text_token), (0, 1), value=t3.hp.stop_text_token)
+        start = t3.hp.start_speech_token
+        embeds, before = t3.prepare_input_embeds(t3_cond=self.tts.conds.t3, text_tokens=ids,
+                                                 speech_tokens=start * torch.ones_like(ids[:, :1]), cfg_weight=0.5)
+        hooks = [dict(layer.self_attn._forward_hooks) for layer in t3.tfmr.layers]
+        try:
+            watcher = AlignmentStreamAnalyzer(t3.tfmr, None, text_tokens_slice=(before, before + ids.size(-1)),
+                                              alignment_layer_idx=9, eos_idx=t3.hp.stop_speech_token)
+            for slot, (index, head) in enumerate(LLAMA_ALIGNED_HEADS):
+                layer = t3.tfmr.layers[index].self_attn
+                for key in [k for k in layer._forward_hooks if k not in hooks[index]]:
+                    del layer._forward_hooks[key]  # each waits for the graphics card; ours do not
+
+                def keep(_module, _input, output, slot=slot, head=head):
+                    watcher.last_aligned_attns[slot] = output[1][0, head]
+
+                layer.register_forward_hook(keep)
+            model = T3HuggingfaceBackend(config=t3.cfg, llama=t3.tfmr, speech_enc=t3.speech_emb,
+                                         speech_head=t3.speech_head, alignment_stream_analyzer=watcher)
+            likely, fresh = MinPLogitsWarper(min_p=0.05), RepetitionPenaltyLogitsProcessor(penalty=2.0)
+            made = torch.tensor([[start]], device=embeds.device)
+            step = t3.speech_emb(made) + t3.speech_pos_emb.get_fixed_embedding(0)
+            step, past, last = torch.cat([embeds, torch.cat([step, step])], dim=1), None, start
+            for i in range(1000):
+                out = model(inputs_embeds=step, past_key_values=past, use_cache=True, output_attentions=True,
+                            output_hidden_states=True, return_dict=True)
+                past = out.past_key_values
+                with_text, without = out.logits[0:1, -1], out.logits[1:2, -1]
+                logits = watcher.step(with_text + 0.5 * (with_text - without), next_token=last)
+                logits = likely(made, fresh(made, logits) / 0.8)
+                token = torch.multinomial(torch.softmax(logits.float(), dim=-1), num_samples=1)
+                last = int(token)
+                if last == t3.hp.stop_speech_token:
+                    return
+                made = torch.cat([made, token], dim=1)
+                if last < 6561:  # the rest are not sounds
+                    yield last
+                step = t3.speech_emb(token) + t3.speech_pos_emb.get_fixed_embedding(i + 1)
+                step = torch.cat([step, step])
+        finally:
+            for layer, old in zip(t3.tfmr.layers, hooks):
+                kept = layer.self_attn._forward_hooks
+                for key in [k for k in kept if k not in old]:
+                    del kept[key]
+
+    def stream(self, text: str, language: str):
+        """Sound in parts, as float samples."""
+        torch, gen = self.torch, self.tts.s3gen
+        done, tail, held, tokens = 0, None, None, []
+        reference = self.reference()
+
+        def sound(final: bool):
+            nonlocal done, tail, held
+            all_tokens = torch.tensor([tokens], device=self.tts.device)
+            mel = gen.flow_inference(all_tokens, ref_dict=reference, n_cfm_timesteps=self.steps, finalize=final)
+            new = mel[:, :, done:]
+            done = mel.size(2)
+            if tail is not None:
+                new = torch.cat([tail[0], new], dim=2)
+            wave, source = gen.hift_inference(new.to(gen.dtype), None if tail is None else tail[1])
+            size = self.OVERLAP * 480
+            tail = new[:, :, -self.OVERLAP:], source[:, :, -size:]
+            wave = wave.squeeze().float().cpu().numpy()
+            # The mark that says "made by a computer", as in the library. Before blending, so that
+            # the parts still meet without a click.
+            wave = np.array(self.tts.watermarker.apply_watermark(wave, sample_rate=self.sr), np.float32)[: len(wave)]
+            if held is None:
+                quiet = gen.trim_fade.cpu().numpy()
+                wave[: len(quiet)] *= quiet[: len(wave)]
+            else:
+                wave[:size] = wave[:size] * self.fade_in + held * self.fade_out
+            if final:
+                return wave
+            held = wave[-size:]
+            return wave[:-size]
+
+        goal = self.first
+        with torch.inference_mode():
+            for token in self.tokens(text, language):
+                tokens.append(token)
+                if len(tokens) >= goal:
+                    yield sound(False)
+                    goal = len(tokens) + self.next
+            if len(tokens) > self.LOOK_AHEAD:
+                yield sound(True)
+
+
 class Models:
-    def __init__(self, source: str, voice: str):
+    def __init__(self, source: str, voice: str, preset: dict = FAST):
         import torch  # first: loads the CUDA libraries that CTranslate2 also needs
 
         if not torch.cuda.is_available():
@@ -118,26 +292,47 @@ class Models:
         name = "ivrit-ai/whisper-large-v3-turbo-ct2" if source == "he" else "large-v3-turbo"
         self.language = WHISPER_CODES.get(source, source)
         self.whisper = WhisperModel(name, device="cuda", compute_type="int8_float16")
-        self.tts = ChatterboxMultilingualTTS.from_pretrained(device="cuda")
-        if voice and os.path.exists(voice):
-            self.tts.prepare_conditionals(voice)
+        self.beam = preset["beam"]
+        self.voice = Voice(ChatterboxMultilingualTTS.from_pretrained(device="cuda"),
+                           preset["steps"], preset["first"], preset["next"])
+        self.notice = "" if not voice or self.imitate(voice) else "voice_silent"
+        # The first use of each model is slow. Better now than in the first sentence.
+        self.listen(np.zeros(SR, np.float32))
+        for _ in self.speak("Hello there.", "en"):
+            pass
+
+    def imitate(self, path: str) -> bool:
+        """Uses the recorded voice, unless there is no speech in it."""
+        import librosa
+
+        try:
+            if speech_share(librosa.load(path, sr=SR)[0]) < 0.15:
+                return False
+            self.voice.use_voice(path)
+            return True
+        except Exception:
+            traceback.print_exc()
+            return False
 
     def listen(self, audio: np.ndarray) -> str:
         segments, _ = self.whisper.transcribe(
-            audio, language=self.language, beam_size=2, condition_on_previous_text=False,
+            audio, language=self.language, beam_size=self.beam, condition_on_previous_text=False,
             without_timestamps=True)
         return " ".join(s.text.strip() for s in segments
                         if s.no_speech_prob < 0.7 and s.avg_logprob > -1.2).strip()
 
-    def speak(self, text: str, target: str) -> tuple[bytes, int]:
-        wav = self.tts.generate(text, language_id=TTS_CODES.get(target, target))
-        samples = wav.squeeze().detach().cpu().numpy()
-        return (np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes(), int(self.tts.sr)
+    def speak(self, text: str, target: str):
+        """Yields (PCM16, sample rate), part after part."""
+        for samples in self.voice.stream(text, TTS_CODES.get(target, target)):
+            yield (np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes(), self.voice.sr
 
 
 def serve(lines, emit, make_models=Models, translator=translate) -> None:
     config = json.loads(next(lines))
-    models = make_models(config["source"], config.get("voice", ""))
+    preset = FAST if config.get("fast", True) else ACCURATE
+    models = make_models(config["source"], config.get("voice", ""), preset)
+    if getattr(models, "notice", ""):
+        emit({"t": "notice", "text": models.notice})
     translator("שלום" if config["source"] == "he" else "Hello", config["source"], config["target"])
     heard: queue.Queue = queue.Queue()
     said: queue.Queue = queue.Queue()
@@ -151,8 +346,10 @@ def serve(lines, emit, make_models=Models, translator=translate) -> None:
         if sink is not None:
             sink.put(None)
 
-    def understand(audio):
+    def understand(item):
+        audio, ended, cut = item
         text = models.listen(audio)
+        listened = time.monotonic()
         if not text:
             return
         emit({"t": "source", "text": text})
@@ -160,26 +357,34 @@ def serve(lines, emit, make_models=Models, translator=translate) -> None:
                             config["source"], config["target"])
         if result:
             emit({"t": "target", "text": result})
-            for piece in sentences(result):
-                said.put(piece)
+            translated = time.monotonic()
+            for i, piece in enumerate(sentences(result)):
+                said.put((piece, None if i else (ended, cut, listened, translated)))
 
-    def voice(text):
-        data, rate = models.speak(text, config["target"])
-        emit({"t": "audio", "d": base64.b64encode(data).decode(), "sr": rate})
+    def voice(item):
+        text, times = item
+        for data, rate in models.speak(text, config["target"]):
+            emit({"t": "audio", "d": base64.b64encode(data).decode(), "sr": rate})
+            if times:  # seconds from the end of the speaker's sentence to the first sound
+                ended, cut, listened, translated = times
+                now, times = time.monotonic(), None
+                emit({"t": "steps", "pause": cut - ended, "listen": listened - cut,
+                      "translate": translated - listened, "voice": now - translated, "total": now - ended})
 
     threads = [threading.Thread(target=guard, args=(understand, heard, said), daemon=True),
                threading.Thread(target=guard, args=(voice, said, None), daemon=True)]
     for thread in threads:
         thread.start()
     emit({"t": "ready"})
-    segmenter = Segmenter(models.find)
+    segmenter = Segmenter(models.find, preset["silence"], preset["longest"])
     for line in lines:
         message = json.loads(line)
         if message.get("t") == "audio":
             pcm = np.frombuffer(base64.b64decode(message["d"]), "<i2").astype(np.float32) / 32768
             utterance = segmenter.feed(pcm)
             if utterance is not None:
-                heard.put(utterance)
+                now = time.monotonic()
+                heard.put((utterance, now - segmenter.waited, now))
     heard.put(None)
     for thread in threads:
         thread.join()
@@ -188,8 +393,8 @@ def serve(lines, emit, make_models=Models, translator=translate) -> None:
 def self_test() -> None:
     models = Models("he", "")
     print("translation:", translate("שלום, מה שלומך?", "he", "en"))
-    data, rate = models.speak("Hello, this is a test.", "en")
-    if len(data) < rate:
+    parts = list(models.speak("Hello, this is a test.", "en"))
+    if sum(len(data) for data, _ in parts) < 24_000:
         raise RuntimeError("The voice model produced no sound")
     models.find(np.zeros(SR, np.float32))
     models.listen(np.zeros(SR, np.float32))

@@ -4,6 +4,14 @@ use std::collections::VecDeque;
 pub const RATE: usize = 48_000;
 pub const FRAME: usize = 480; // 10 ms
 
+/// How much of a recording is louder than a whisper, from 0 to 1. A click in silence is loud
+/// for a moment, but it is not speech.
+pub fn speech_share(sound: &[f32], rate: usize) -> f32 {
+    let frames = sound.chunks_exact((rate / 10).max(1));
+    let all = frames.len().max(1) as f32;
+    frames.filter(|f| db(f) > -44.0).count() as f32 / all
+}
+
 pub fn db(x: &[f32]) -> f32 {
     if x.is_empty() {
         return -100.0;
@@ -229,6 +237,15 @@ pub fn tone_share(x: &[f32], rate: usize, freq: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_click_in_silence_is_not_speech() {
+        let mut sound = vec![0.0; 48_000 * 12];
+        sound[5000..5200].fill(0.8);
+        assert!(speech_share(&sound, 48_000) < 0.05);
+        assert!(speech_share(&vec![0.1; 48_000], 48_000) > 0.9);
+        assert_eq!(speech_share(&[], 48_000), 0.0);
+    }
 
     fn tone(rate: usize, freq: f32, seconds: f32) -> Vec<f32> {
         (0..(rate as f32 * seconds) as usize)

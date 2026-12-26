@@ -311,6 +311,9 @@ const PANELS = {
       attempt(async () => { await change({ glossary: Object.fromEntries(pairs.filter(p => p[0])) }); toast(t("saved")); });
     };
     return [section(null, note(t("engine_intro")), ...boxes),
+      S.engine === "local" ? section(t("speed"), el("div", { class: "uis", role: "radiogroup", "aria-label": t("speed") }, ...[true, false].map(fast =>
+        el("button", { role: "radio", "aria-checked": String(S.local_fast === fast), onclick: pressed(() => change({ local_fast: fast })) }, t(fast ? "fast" : "accurate")))),
+        note(t(S.local_fast ? "fast_note" : "accurate_note")), steps && note(`${t("last_steps")}: ${stepsText()}`)) : null,
       S.engine === "local" ? section(t("voice"), note(t("voice_note")), el("div", { class: "line" },
         button(t(recording ? "recording" : "record"), recordVoice, false, recording), S.voice_sample && button(t("voice_del"), async () => { S = await invoke("delete_voice"); drawSettings(); }))) : null,
       S.engine === "local" ? section(t("glossary"), note(t("glossary_note")), words, el("div", { class: "line", style: "margin-top:10px" }, button(t("save"), saveWords))) : null,
@@ -411,6 +414,8 @@ async function runCheck() {
   if (!S.welcomed) S = await invoke("change", { patch: { welcomed: true } });
   drawSettings();
 }
+let steps = null; // seconds in the last sentence of the local engine
+const stepsText = () => ["s_pause", "s_listen", "s_translate", "s_voice"].map((k, i) => `${t(k)} ${steps[i].toFixed(1)}`).join(" · ");
 async function recordVoice() {
   recording = true;
   drawSettings();
@@ -493,7 +498,7 @@ const ON = {
     if (s === "device_back") s = "ready";
     status = s;
     running = s !== "stopped";
-    if (!running) $("#latency").textContent = "";
+    if (!running) { $("#latency").textContent = ""; $("#latency").title = ""; }
     drawTalk();
   },
   settings(s) { S = s; if (!$("#panel").contains(document.activeElement)) draw(); else drawTalk(); },
@@ -501,6 +506,13 @@ const ON = {
   mode(m) { A.mode = m; drawTalk(); },
   line: showLine,
   latency(v) { $("#latency").textContent = t("delay", v.toFixed(1)); },
+  steps(s) {
+    steps = s;
+    $("#latency").textContent = t("delay_end", s[4].toFixed(1));
+    $("#latency").title = stepsText();
+    if (tab === "engine" && !$("#panel").contains(document.activeElement)) drawSettings();
+  },
+  notice(code) { toast(t("e_" + code)); },
   error(e) { fail(e.code, e.detail); },
   full(i) { full = full.map(f => f.id === i.id ? i : f); if (tab === "check") drawSettings(); },
   check(i) { checks.push(i); if (tab === "check") drawSettings(); },

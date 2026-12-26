@@ -103,7 +103,7 @@ fn change(app: AppHandle, state: State<App>, patch: Value) -> Answer<Settings> {
     now.save().map_err(words)?;
     if let Some(p) = &*state.pipeline.lock().unwrap() {
         let engine = |s: &Settings| (s.engine.clone(), s.source.clone(), s.target.clone(), s.echo, s.clone_voice,
-                                     s.glossary.clone(), s.voice_sample.clone());
+                                     s.glossary.clone(), s.voice_sample.clone(), s.local_fast);
         let devices = |s: &Settings| (s.mic.clone(), s.virtual_out.clone(), s.headphones.clone(), s.monitor, s.incoming);
         if devices(&before) != devices(&now) {
             p.reopen_devices();
@@ -180,6 +180,8 @@ fn notify(app: AppHandle) -> pipeline::Notify {
             tell(&app, "line", json!(line));
         }
         Out::Latency(t) => tell(&app, "latency", json!(t)),
+        Out::Steps(s) => tell(&app, "steps", json!(s)),
+        Out::Notice(code) => { log::warn!("notice: {code}"); tell(&app, "notice", json!(code)); }
         Out::Error { code, detail, incoming } => {
             log::error!("{code}: {detail}");
             tell(&app, "error", json!({"code": code, "detail": detail, "incoming": incoming}));
@@ -411,7 +413,11 @@ fn record_voice(app: AppHandle, state: State<App>) -> Answer<Settings> {
     if peak < 0.02 {
         return Err("quiet".into());
     }
-    let data = lt_core::dsp::to_i16(&sound.0.iter().map(|v| v * 0.8 / peak).collect::<Vec<_>>());
+    let loud: Vec<f32> = sound.0.iter().map(|v| v * 0.8 / peak).collect();
+    if lt_core::dsp::speech_share(&loud, sound.1) < 0.3 {
+        return Err("quiet".into());
+    }
+    let data = lt_core::dsp::to_i16(&loud);
     let path = settings::dir().join("my-voice.wav");
     std::fs::write(&path, wav(&data, sound.1 as u32)).map_err(words)?;
     change(app.clone(), app.state(), json!({"voice_sample": path}))

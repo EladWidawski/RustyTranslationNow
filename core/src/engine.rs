@@ -19,6 +19,10 @@ pub enum Event {
     /// PCM and its sample rate.
     Audio(Vec<i16>, usize),
     Text { target: bool, text: String, mode: Mode },
+    /// Something the user should know, while the engine goes on.
+    Notice(String),
+    /// Seconds in the local engine: pause, listening, translation, voice, and all together.
+    Steps([f32; 5]),
     /// The engine has stopped: a code the UI can explain, and the server's words.
     Failed(String, String),
 }

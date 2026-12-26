@@ -1,0 +1,72 @@
+"""The local engine without its models: python tests/test_worker.py (needs only numpy)."""
+import base64
+import json
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "local_engine"))
+import numpy as np
+import worker
+
+SR = worker.SR
+
+
+def loud(audio):
+    """Stands in for the speech detector: spans that are not silent."""
+    on = np.flatnonzero(np.abs(audio) > 0.01)
+    if not len(on):
+        return []
+    cuts = np.flatnonzero(np.diff(on) > SR // 5)
+    return list(zip([on[0], *on[cuts + 1]], [*(on[cuts] + 1), on[-1] + 1]))
+
+
+class Models:
+    find, notice = staticmethod(loud), "voice_silent"
+
+    def __init__(self, source, voice, preset):
+        self.preset = preset
+
+    def listen(self, audio):
+        return f"{len(audio) / SR:.1f}"
+
+    def speak(self, text, target):
+        yield b"\1\0", 24000
+        yield b"\2\0", 24000
+
+
+def talk(sound, **config):
+    out, step = [], SR // 25
+    lines = [json.dumps({"source": "he", "target": "en", **config})]
+    for i in range(0, len(sound), step):
+        pcm = (sound[i:i + step] * 32767).astype("<i2").tobytes()
+        lines.append(json.dumps({"t": "audio", "d": base64.b64encode(pcm).decode()}))
+    worker.serve(iter(lines), out.append, Models, lambda text, a, b: "Hello to all my good friends. Bye.")
+    return out
+
+
+speech, rest = np.full(SR * 2, 0.5, np.float32), np.zeros(SR // 2, np.float32)
+
+
+class Worker(unittest.TestCase):
+    def test_a_sentence_in_parts_with_its_times(self):
+        out = talk(np.concatenate([speech, rest]))
+        self.assertEqual([m["t"] for m in out], ["notice", "ready", "source", "target", "audio", "steps", "audio", "audio", "audio"])
+        s = next(m for m in out if m["t"] == "steps")
+        self.assertAlmostEqual(s["pause"] + s["listen"] + s["translate"] + s["voice"], s["total"], places=5)
+        self.assertTrue(0.3 <= s["pause"] <= 0.45, s)
+
+    def test_accurate_waits_longer(self):
+        sound = np.concatenate([speech, rest, speech, rest, rest])
+        self.assertEqual(sum(m["t"] == "source" for m in talk(sound, fast=True)), 2)
+        self.assertEqual(sum(m["t"] == "source" for m in talk(sound, fast=False)), 1)
+
+    def test_a_click_is_not_a_voice(self):
+        sound = np.zeros(SR * 12, np.float32)
+        sound[1000:1100] = 0.8
+        self.assertLess(worker.speech_share(sound), 0.05)
+        self.assertGreater(worker.speech_share(np.tile(np.concatenate([speech, rest]), 4)), 0.5)
+
+
+if __name__ == "__main__":
+    unittest.main()

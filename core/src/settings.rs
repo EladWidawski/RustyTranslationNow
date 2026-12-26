@@ -34,6 +34,8 @@ pub struct Settings {
     /// Minutes per day on engines that cost money; 0 means no limit.
     pub daily_limit: u32,
     pub local_dir: String,
+    /// Local engine: a sooner answer, or a more careful one.
+    pub local_fast: bool,
     pub voice_sample: String,
     pub profiles: BTreeMap<String, serde_json::Value>,
     pub welcomed: bool,
@@ -48,7 +50,7 @@ impl Default for Settings {
             monitor: false, monitor_volume: 0.7, output_volume: 1.0, original_mix: 0.0, gate_db: -50.0,
             denoise: true, ptt: false, echo: true, clone_voice: false, incoming: false, overlay: false,
             overlay_size: 22, hotkeys: keys.map(|(k, v)| (k.into(), v.into())).into(), glossary: BTreeMap::new(),
-            daily_limit: 0, local_dir: String::new(), voice_sample: String::new(), profiles: BTreeMap::new(),
+            daily_limit: 0, local_dir: String::new(), local_fast: true, voice_sample: String::new(), profiles: BTreeMap::new(),
             welcomed: false,
         }
     }
