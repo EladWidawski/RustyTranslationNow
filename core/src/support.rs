@@ -8,8 +8,9 @@ use serde_json::{json, Value};
 use crate::settings::Settings;
 use crate::{check, local, settings, voice};
 
-pub const RELEASES: &str = "https://github.com/EladCo16/RustyTranslationNow/releases";
-const LATEST: &str = "https://api.github.com/repos/EladCo16/RustyTranslationNow/releases/latest";
+pub const RELEASES: &str = "https://github.com/EladWidawski/RustyTranslationNow/releases";
+/// By the number of the repository: a name can change hands after an account is renamed.
+const LATEST: &str = "https://api.github.com/repositories/1512967261/releases/latest";
 
 /// Asks GitHub, only when the user presses the button. Nothing about the user is sent.
 pub fn update() -> Result<Value> {
