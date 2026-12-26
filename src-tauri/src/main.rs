@@ -9,7 +9,7 @@ use lt_core::engine::{self, Cloud};
 use lt_core::pipeline::{self, Out, Pipeline, Shared};
 use lt_core::settings::{self, Settings};
 use lt_core::transcript::Transcript;
-use lt_core::{audio, check, fulltest, hotkeys, lang, local, rename, voice};
+use lt_core::{audio, check, fulltest, hotkeys, lang, local, rename, support, voice};
 use serde_json::{json, Value};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
@@ -75,6 +75,7 @@ fn load(state: State<App>) -> Value {
         "installed": local::installed(&s.local_root()),
         "installing": state.installing.load(Relaxed),
         "local_root": s.local_root(),
+        "portable": settings::portable().is_some(),
         "trained": voice::trained().is_some(),
         "version": env!("CARGO_PKG_VERSION"),
         "settings": s,
@@ -275,15 +276,63 @@ fn clear_text(state: State<App>) {
     state.transcript.lock().unwrap().clear();
 }
 
+enum Ask { Save(&'static str), File, Folder }
+
+/// The dialog of Windows for files. It can hang before it appears, for example because of a cloud
+/// drive that does not answer. Then the user is told, and nothing waits for ever.
+fn choose(app: &AppHandle, ask: Ask, kind: &str) -> Answer<Option<std::path::PathBuf>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut dialog = app.dialog().file();
+    if !kind.is_empty() { dialog = dialog.add_filter(kind.to_uppercase(), &[kind]); }
+    let answer = move |path: Option<tauri_plugin_dialog::FilePath>| { let _ = tx.send(path); };
+    match ask {
+        Ask::Save(name) => dialog.set_file_name(name).save_file(answer),
+        Ask::File => dialog.pick_file(answer),
+        Ask::Folder => dialog.pick_folder(answer),
+    }
+    let (start, mut seen) = (std::time::Instant::now(), false);
+    loop {
+        match rx.recv_timeout(std::time::Duration::from_millis(200)) {
+            Ok(path) => return path.map(|p| p.into_path().map_err(words)).transpose(),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return Err("dialog".into()),
+            Err(_) => {}
+        }
+        seen = seen || support::dialog_open();
+        if !seen && start.elapsed().as_secs() >= 8 {
+            log::error!("Windows did not open its file dialog");
+            return Err("dialog".into());
+        }
+    }
+}
+
+/// Where to save: as the user chose, or in the downloads when Windows shows no dialog.
+fn save_to(app: &AppHandle, name: &'static str) -> Answer<Option<std::path::PathBuf>> {
+    let kind = name.rsplit('.').next().unwrap_or("");
+    choose(app, Ask::Save(name), kind).or_else(|e| if e == "dialog" { Ok(Some(support::free_name(name))) } else { Err(e) })
+}
+
 /// `names` holds the translated names of the speakers.
 #[tauri::command(async)]
-fn save_text(app: AppHandle, state: State<App>, names: BTreeMap<String, String>) -> Answer<bool> {
+fn save_text(app: AppHandle, state: State<App>, names: BTreeMap<String, String>) -> Answer<Option<String>> {
     let text: String = state.transcript.lock().unwrap().lines.iter()
         .map(|l| format!("{}: {}\r\n", names.get(l.kind).map_or(l.kind, |n| n), l.text)).collect();
-    let Some(path) = app.dialog().file().set_file_name("RustyTranslationNow.txt").add_filter("Text", &["txt"]).blocking_save_file()
-        else { return Ok(false) };
-    std::fs::write(path.into_path().map_err(words)?, format!("\u{feff}{text}")).map_err(words)?;
-    Ok(true)
+    let Some(path) = save_to(&app, "RustyTranslationNow.txt")? else { return Ok(None) };
+    std::fs::write(&path, format!("\u{feff}{text}")).map_err(words)?;
+    Ok(Some(path.display().to_string()))
+}
+
+#[tauri::command(async)]
+fn check_update() -> Answer<Value> {
+    support::update().map_err(|e| { log::error!("update check: {e:#}"); format!("{e:#}") })
+}
+
+/// Returns where the report was saved.
+#[tauri::command(async)]
+fn save_report(app: AppHandle, state: State<App>) -> Answer<Option<String>> {
+    let s = state.shared.settings.read().unwrap().clone();
+    let Some(path) = save_to(&app, "RustyTranslationNow-report.txt")? else { return Ok(None) };
+    std::fs::write(&path, format!("\u{feff}{}", support::report(&s))).map_err(words)?;
+    Ok(Some(path.display().to_string()))
 }
 
 // ---- checks, voice sample, local engine --------------------------------------------------
@@ -352,8 +401,7 @@ fn check_local(state: State<App>) -> Vec<check::Item> {
 
 #[tauri::command(async)]
 fn choose_folder(app: AppHandle, state: State<App>) -> Answer<Value> {
-    if let Some(f) = app.dialog().file().blocking_pick_folder() {
-        let picked = f.into_path().map_err(words)?;
+    if let Some(picked) = choose(&app, Ask::Folder, "")? {
         // Always a folder of our own, because removing the engine deletes it.
         // The second name is from before version 2.1.
         let own = ["RustyTranslationNow-Engine", "LiveTranslate-Engine"];
@@ -486,18 +534,17 @@ fn voice_train(app: AppHandle, state: State<App>) -> Answer<()> {
 }
 
 #[tauri::command(async)]
-fn voice_export(app: AppHandle) -> Answer<bool> {
-    let Some(path) = app.dialog().file().set_file_name("RustyTranslationNow-voice.zip").add_filter("Zip", &["zip"]).blocking_save_file()
-        else { return Ok(false) };
-    voice::export(&path.into_path().map_err(words)?).map_err(words)?;
-    Ok(true)
+fn voice_export(app: AppHandle) -> Answer<Option<String>> {
+    let Some(path) = save_to(&app, "RustyTranslationNow-voice.zip")? else { return Ok(None) };
+    voice::export(&path).map_err(words)?;
+    Ok(Some(path.display().to_string()))
 }
 
 #[tauri::command(async)]
 fn voice_import(app: AppHandle, state: State<App>) -> Answer<bool> {
     let _busy = Busy::take(&state)?;
-    let Some(path) = app.dialog().file().add_filter("Zip", &["zip"]).blocking_pick_file() else { return Ok(false) };
-    voice::import(&path.into_path().map_err(words)?).map_err(words)?;
+    let Some(path) = choose(&app, Ask::File, "zip")? else { return Ok(false) };
+    voice::import(&path).map_err(words)?;
     Ok(true)
 }
 
@@ -543,6 +590,7 @@ fn open(app: AppHandle, name: String) -> Answer<Value> {
         "palabra" => "https://platform.palabra.ai",
         "cable" => "https://vb-audio.com/Cable/",
         "driver" => "https://www.nvidia.com/Download/index.aspx",
+        "releases" => support::RELEASES,
         "sound" => "ms-settings:sound",
         "privacy" => "ms-settings:privacy-microphone",
         _ => return Err("link".into()),
@@ -626,6 +674,9 @@ fn main() {
     if arguments.get(1).is_some_and(|a| a == rename::ARGUMENT) {
         std::process::exit(rename::main(arguments.get(2).is_some_and(|a| a == "on")));
     }
+    if let Some(data) = settings::portable().filter(|_| std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none()) {
+        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", data.join("window")); // no other thread runs yet
+    }
     let log_path = settings::dir().join("app.log");
     if std::fs::metadata(&log_path).is_ok_and(|m| m.len() > 1_000_000) {
         let _ = std::fs::remove_file(&log_path);
@@ -661,7 +712,7 @@ fn main() {
         .manage(state)
         .invoke_handler(tauri::generate_handler![load, change, save_key, devices, levels, usage, start, stop, set_mode,
             clear_text, save_text, check_computer, full_check, rename_mic, check_local, choose_folder, install_local, cancel_install,
-            remove_local, record_voice, delete_voice, save_profile, open, copy, hear_voice,
+            remove_local, record_voice, delete_voice, save_profile, open, copy, hear_voice, check_update, save_report,
             my_voice, voice_line, voice_stop, voice_forget, voice_hear, voice_train, voice_export, voice_import, voice_delete])
         .setup(move |app| {
             let handle = app.handle().clone();

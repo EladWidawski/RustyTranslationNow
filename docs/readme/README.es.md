@@ -44,12 +44,17 @@ flowchart LR
 - 👂 **Entiende a los demás:** subtítulos de lo que dicen, en tu idioma (motores en la nube)
 - 🔊 **Sonido limpio:** reducción de ruido integrada y opción de oírte
 - 🗣️ **Tu voz:** clonación de voz con el motor local y Palabra; o una voz integrada de hombre o de mujer
+- 🎓 **Entrena tu voz:** lee frases en voz alta unos minutos y la voz local se entrena en tu ordenador. Incluye copia de seguridad y borrado
+- 🔀 **Mixto:** un motor en la nube traduce y tu ordenador habla, con una voz más personal
 - 🎛️ **Bajo control:** límite diario para motores de pago, perfiles y exportación de transcripciones
 - 🪶 **Ligera:** al cerrar la ventana mientras traduce se libera memoria, y la app sigue en la bandeja
+- 🛟 **Ayuda si algo falla:** comprobación de actualizaciones e informe de errores sin claves, grabaciones ni transcripciones
+
+<p align="center"><img src="../../docs/voice.png" alt="RustyTranslationNow" width="640"></p>
 
 ## 🚀 Instalación
 
-1. Descarga el instalador desde [**Releases**](../../../../releases) y ejecútalo. La app se llama **RustyTranslationNow**.
+1. Descarga el instalador desde [**Releases**](../../../../releases) y ejecútalo. La app se llama **RustyTranslationNow**. ¿Sin instalar? Usa el ZIP **portátil**: guarda sus datos en su propia carpeta.
 2. Instala como administrador el micrófono virtual gratuito [**VB-CABLE**](https://vb-audio.com/Cable/) y reinicia.
 3. Abre **Settings > Engine**, elige un motor y pega su clave.
 4. Abre **Computer check**. Comprueba todo lo que la app necesita e indica qué corregir.

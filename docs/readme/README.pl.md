@@ -44,12 +44,17 @@ flowchart LR
 - 👂 **Zrozum innych:** napisy do ich wypowiedzi w Twoim języku (silniki w chmurze)
 - 🔊 **Czysty dźwięk:** wbudowana redukcja szumów i możliwość słyszenia siebie
 - 🗣️ **Twój głos:** klonowanie głosu w silniku lokalnym i Palabra; albo wbudowany głos męski lub kobiecy
+- 🎓 **Trening twojego głosu:** przez kilka minut czytasz zdania, a lokalny głos trenuje się na twoim komputerze. Z kopią i usuwaniem
+- 🔀 **Połączenie:** silnik w chmurze tłumaczy, a mówi twój komputer, bardziej osobistym głosem
 - 🎛️ **Kontrola:** dzienny limit dla płatnych silników, profile i eksport transkrypcji
 - 🪶 **Lekkość:** zamknięcie okna podczas tłumaczenia zwalnia pamięć, a aplikacja zostaje w zasobniku
+- 🛟 **Pomoc w razie problemu:** sprawdzanie aktualizacji i raport o błędzie bez kluczy, nagrań i transkrypcji
+
+<p align="center"><img src="../../docs/voice.png" alt="RustyTranslationNow" width="640"></p>
 
 ## 🚀 Instalacja
 
-1. Pobierz instalator z [**Releases**](../../../../releases) i uruchom go. Aplikacja nazywa się **RustyTranslationNow**.
+1. Pobierz instalator z [**Releases**](../../../../releases) i uruchom go. Aplikacja nazywa się **RustyTranslationNow**. Bez instalacji? **Przenośny** ZIP trzyma dane we własnym folderze.
 2. Zainstaluj jako administrator bezpłatny wirtualny mikrofon [**VB-CABLE**](https://vb-audio.com/Cable/) i uruchom komputer ponownie.
 3. Otwórz **Settings > Engine**, wybierz silnik i wklej jego klucz.
 4. Otwórz **Computer check**. Test sprawdzi wszystko, czego potrzebuje aplikacja, i powie, co naprawić.

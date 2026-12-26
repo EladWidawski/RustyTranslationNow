@@ -73,15 +73,29 @@ fn data() -> PathBuf {
 }
 
 pub fn dir() -> PathBuf {
-    let base = std::env::var_os("RUSTYTRANSLATIONNOW_HOME").map(PathBuf::from).unwrap_or_else(|| data().join(NAME));
+    let base = std::env::var_os("RUSTYTRANSLATIONNOW_HOME").map(PathBuf::from).or_else(portable).unwrap_or_else(|| data().join(NAME));
     let _ = std::fs::create_dir_all(&base);
     base
+}
+
+/// The folder "data" next to the program, when `portable.txt` is there and the folder can be written.
+pub fn portable() -> Option<PathBuf> {
+    static FOLDER: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    FOLDER.get_or_init(|| portable_in(std::env::current_exe().ok()?.parent()?)).clone()
+}
+
+fn portable_in(program: &Path) -> Option<PathBuf> {
+    let data = program.join("data");
+    let probe = data.join("write.test");
+    let good = program.join("portable.txt").exists() && std::fs::create_dir_all(&data).is_ok() && std::fs::write(&probe, "").is_ok();
+    let _ = std::fs::remove_file(probe);
+    good.then_some(data)
 }
 
 /// Once, at the first start after the change of name: copies the settings, today's usage and
 /// the voice recording. The old folder is left as it was. Returns whether something was taken.
 pub fn take_over() -> Result<bool> {
-    if std::env::var_os("RUSTYTRANSLATIONNOW_HOME").is_some() {
+    if std::env::var_os("RUSTYTRANSLATIONNOW_HOME").is_some() || portable().is_some() {
         return Ok(false);
     }
     take_over_from(&data().join(OLD_NAME), &dir())
@@ -297,6 +311,16 @@ pub fn price(engine: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn portable_only_with_its_file() {
+        let root = std::env::temp_dir().join(format!("lt-portable-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        assert_eq!(portable_in(&root), None);
+        std::fs::write(root.join("portable.txt"), "").unwrap();
+        assert_eq!(portable_in(&root), Some(root.join("data")));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn bad_values_do_not_lose_the_good_ones() {

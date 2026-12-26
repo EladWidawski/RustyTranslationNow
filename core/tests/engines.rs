@@ -257,8 +257,7 @@ async fn the_local_voice_speaks_cloud_translations() {
 async fn real_voice_for_cloud_text() {
     let Some(root) = std::env::var_os("LT_ENGINE") else { panic!("LT_ENGINE is not set") };
     let part = |text: &str| json!({"serverContent": {"outputTranscription": {"text": text}, "modelTurn": {"parts": [{"inlineData": {"data": sound(7)}}]}}});
-    let (url, _, _) = server(vec![Ok(vec![json!({"setupComplete": {}})]), ]).await;
-    // A second server speaks only when the voice is ready, so it is started by hand.
+    // The server speaks only when the voice is ready.
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let late = format!("ws://{}", listener.local_addr().unwrap());
     let (go, mut gone) = mpsc::channel::<()>(1);
@@ -273,7 +272,6 @@ async fn real_voice_for_cloud_text() {
         }
         tokio::time::sleep(Duration::from_secs(30)).await;
     });
-    drop(url);
     let s = lt_core::settings::Settings { own_speaker: true, local_dir: root.to_string_lossy().into(), local_voice: "woman".into(), ..Default::default() };
     let (tx, mut events) = mpsc::unbounded_channel();
     let started = std::time::Instant::now();
@@ -300,4 +298,41 @@ async fn real_voice_for_cloud_text() {
     assert!(samples > 24_000);
     stop.send(true).unwrap();
     task.await.unwrap();
+}
+
+/// A real session with a real key, for GitHub Actions or a developer:
+/// GEMINI_API_KEY=... cargo test -p lt-core live_gemini -- --ignored --nocapture
+#[tokio::test]
+#[ignore]
+async fn live_gemini() {
+    let key = std::env::var("GEMINI_API_KEY").expect("GEMINI_API_KEY is not set");
+    let mut c = cloud("gemini", "");
+    (c.key, c.url, c.source, c.target) = (engine::clean_key(&key), None, "en".into(), "es".into());
+    // The built-in voice says an English sentence, at 24 kHz. Two of three samples make 16 kHz.
+    let speech: Vec<i16> = include_bytes!("../voices/man.wav")[44..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+    let mut speech: Vec<i16> = speech.chunks_exact(3).flat_map(|c| [c[0], ((c[1] as i32 + c[2] as i32) / 2) as i16]).collect();
+    speech.resize(speech.len() + 16_000 * 4, 0);
+    let r = start(c);
+    let (events, begin) = (r.events.clone(), std::time::Instant::now());
+    let mut sent = false;
+    let has = |what: &dyn Fn(&Event) -> bool| events.lock().unwrap().iter().any(what);
+    while begin.elapsed() < Duration::from_secs(45) {
+        if let Some(Event::Failed(kind, detail)) = events.lock().unwrap().iter().find(|e| matches!(e, Event::Failed(..))) { panic!("{kind}: {detail}"); }
+        if !sent && has(&|e| *e == Event::Ready) {
+            sent = true;
+            println!("connected after {:.1} s", begin.elapsed().as_secs_f32());
+            for part in speech.chunks(640) {
+                r.audio.send(part.to_vec()).await.unwrap();
+                tokio::time::sleep(Duration::from_millis(40)).await;
+            }
+        }
+        if sent && has(&|e| matches!(e, Event::Text { target: true, .. })) && has(&|e| matches!(e, Event::Audio(..))) { break; }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    r.stop.send(true).unwrap();
+    r.task.await.unwrap();
+    let said: String = events.lock().unwrap().iter().filter_map(|e| match e { Event::Text { target: true, text, .. } => Some(text.as_str()), _ => None }).collect();
+    println!("translation: {said}");
+    assert!(!said.trim().is_empty(), "no translation");
+    assert!(has(&|e| matches!(e, Event::Audio(..))), "no voice");
 }

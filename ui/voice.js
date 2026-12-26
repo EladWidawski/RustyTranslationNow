@@ -84,7 +84,7 @@ PANELS.voice = () => {
   const left = train?.phase === "train" && train.left != null ? " " + t("vt_left", `\u2066${clock(train.left)}\u2069`) : "";
   const learn = section(t("vt_train"), note(t(A.installed ? "vt_train_note" : "e_local_missing")),
     train ? el("div", {}, el("progress", train.phase === "train" ? { max: 1, value: train.part } : {}),
-        note(t("vt_" + train.phase) + left + (train.skipped ? " " + t("vt_skipped", train.skipped) : "")),
+        note(t("vt_" + (train.phase === "train" ? "training" : train.phase)) + left + (train.skipped ? " " + t("vt_skipped", train.skipped) : "")),
         button(t(train.pausing ? "stopping" : "vt_pause"), () => { train.pausing = true; drawSettings(); return invoke("voice_stop"); }, false, !!train.pausing))
       : el("div", { class: "line" }, button(t(V.paused ? "vt_continue" : V.trained ? "vt_retrain" : "vt_start"), startTraining, true, busy || !enough || !A.installed),
         V.paused && note(t("vt_can_continue"))));
@@ -96,7 +96,7 @@ PANELS.voice = () => {
     el("div", { class: "line" }, S.local_voice === "trained" ? el("b", { class: "ok" }, t("vt_used"))
       : button(t("vt_use"), async () => { await change({ local_voice: "trained" }); toast(t("vt_used")); }, true, busy)));
   const keep = section(t("vt_backup"), note(t("vt_backup_note")), el("div", { class: "line" },
-    button(t("vt_export"), async () => { if (await invoke("voice_export")) toast(t("saved")); }, false, busy || (!V.total && !V.trained)),
+    button(t("vt_export"), async () => { const path = await invoke("voice_export"); if (path) toast(t("saved_to", `\u2066${path}\u2069`)); }, false, busy || (!V.total && !V.trained)),
     button(t("vt_import"), async () => {
       if ((V.total || V.trained) && !await ask(t("vt_import_q"), V.folder, t("vt_import"))) return;
       if (await invoke("voice_import")) { V.lang = null; await loadVoice(S.ui === "he" ? "he" : "en"); toast(t("vt_imported")); }

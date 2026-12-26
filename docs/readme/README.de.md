@@ -44,12 +44,17 @@ flowchart LR
 - 👂 **Andere verstehen:** Untertitel zu dem, was sie sagen, in deiner Sprache (Cloud-Engines)
 - 🔊 **Klarer Klang:** integrierte Rauschunterdrückung und die Option, dich selbst zu hören
 - 🗣️ **Deine Stimme:** Stimmklonen mit der lokalen Engine und Palabra; oder eine eingebaute Männer- oder Frauenstimme
+- 🎓 **Eigene Stimme trainieren:** Lies ein paar Minuten Sätze vor, und die lokale Stimme wird auf deinem PC trainiert. Mit Sicherung und Löschen
+- 🔀 **Gemischt:** Eine Cloud-Engine übersetzt und dein PC spricht, mit persönlicherer Stimme
 - 🎛️ **Alles im Griff:** Tageslimit für kostenpflichtige Engines, Profile und Export von Transkripten
 - 🪶 **Schlank:** Wird das Fenster beim Übersetzen geschlossen, wird Speicher frei, und die App bleibt im Infobereich
+- 🛟 **Hilfe bei Problemen:** Updateprüfung und ein Fehlerbericht ohne Schlüssel, Aufnahmen oder Transkripte
+
+<p align="center"><img src="../../docs/voice.png" alt="RustyTranslationNow" width="640"></p>
 
 ## 🚀 Installation
 
-1. Lade das Installationsprogramm unter [**Releases**](../../../../releases) herunter und starte es. Die App heißt **RustyTranslationNow**.
+1. Lade das Installationsprogramm unter [**Releases**](../../../../releases) herunter und starte es. Die App heißt **RustyTranslationNow**. Lieber ohne Installation? Das **portable** ZIP speichert seine Daten im eigenen Ordner.
 2. Installiere das kostenlose virtuelle Mikrofon [**VB-CABLE**](https://vb-audio.com/Cable/) als Administrator und starte neu.
 3. Öffne **Settings > Engine**, wähle eine Engine und füge ihren Schlüssel ein.
 4. Öffne **Computer check**. Die Prüfung testet alles Nötige und sagt, was zu beheben ist.

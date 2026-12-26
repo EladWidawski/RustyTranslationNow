@@ -28,3 +28,7 @@ GPT-SoVITS and Qwen3-TTS lack languages that the app already speaks.
 - Its package asks for 8 to 12 GB of graphics memory.
 
 It would be worth another look if its languages or terms change.
+
+## Training a voice
+
+**Train my voice** changes only small extra matrices (LoRA) in the part of Chatterbox that chooses speech tokens. A tenth of the recordings is kept aside and never trained on: the best moment is chosen by them, and the window reports the measured likeness before and after, also when it did not improve. On an RTX 4060 Ti, about five minutes of speech took one to two minutes to train and 4 GB of graphics memory. This was measured with a computer voice, not with a person.

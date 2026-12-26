@@ -12,6 +12,7 @@ pub mod local;
 pub mod pipeline;
 pub mod rename;
 pub mod settings;
+pub mod support;
 pub mod transcript;
 pub mod voice;
 

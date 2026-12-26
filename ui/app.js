@@ -294,6 +294,7 @@ function localBox() {
       : el("div", { class: "line" }, done && el("b", { class: "ok" }, t("installed")), button(t(done ? "reinstall" : "install"), run, !done), done && button(t("uninstall"), remove)));
 }
 
+const TABS = ["engine", "sound", "voice", "keys", "view", "more", "check"];
 const PANELS = {
   engine() {
     const boxes = ["gemini", "openai", "palabra", "local"].map(name => {
@@ -362,9 +363,16 @@ const PANELS = {
         el("div", { class: "row" }, name, el("div", {}, button(t("prof_save"), save)))),
       section(t("text"), el("div", { class: "line" }, button(t("text_save"), async () => {
         if (!$("[data-id]")) return toast(t("text_none"));
-        if (await invoke("save_text", { names })) toast(t("saved"));
+        const path = await invoke("save_text", { names });
+        if (path) toast(t("saved_to", `\u2066${path}\u2069`));
       }), button(t("text_clear"), async () => { await invoke("clear_text"); Object.values(boxes).forEach(b => $(b).replaceChildren()); hints(); toast(t("text_cleared")); }))),
-      section(null, note(`RustyTranslationNow ${A.version}`))];
+      section(t("about"), note(`RustyTranslationNow ${A.version}` + (A.portable ? ` · ${t("portable")}` : "")),
+        el("div", { class: "line" }, button(t("upd_check"), async () => {
+          const u = await invoke("check_update");
+          if (u.state !== "newer") return toast(t(u.state === "none" ? "upd_none" : "upd_current"));
+          if (await ask(t("upd_newer", u.version), t("upd_how"), t("upd_open"))) await openLink("releases");
+        }), button(t("rep_save"), async () => { const path = await invoke("save_report"); if (path) toast(t("saved_to", `\u2066${path}\u2069`)); })),
+        note(t("rep_note")))];
   },
   check() {
     const app = checks.filter(i => i.scope === "app"), local = checks.filter(i => i.scope === "local");
@@ -459,7 +467,7 @@ function drawSettings() {
   if ($("#settings").hidden) return;
   $("#settings h1").textContent = t("settings");
   $("#back").textContent = t("back");
-  $("#tabs").replaceChildren(...Object.keys(PANELS).map(k => el("button", { "aria-current": String(tab === k), onclick: () => openSettings(k) },
+  $("#tabs").replaceChildren(...TABS.map(k => el("button", { "aria-current": String(tab === k), onclick: () => openSettings(k) },
     t(k === "check" ? "check" : "tab_" + k))));
   const panel = $("#panel"), at = panel.dataset.tab === tab ? panel.scrollTop : 0;
   panel.replaceChildren(...PANELS[tab]().filter(Boolean));

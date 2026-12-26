@@ -370,7 +370,12 @@ pub fn train(root: &Path, folder: &Path, progress: &dyn Fn(Value), watch: &dyn F
             Err(_) => bail!("train: {}. {}", child.0.wait()?, log.display()), // ended without a word
             Ok(line) => {
                 let Ok(m) = serde_json::from_str::<Value>(&line) else { continue };
-                if m["t"] != "progress" { log::info!("training: {m}"); }
+                match m["t"].as_str() {
+                    Some("progress") => {}
+                    // What was heard does not belong in a log.
+                    Some("skipped") => log::info!("training: {} does not match its text", m["file"]),
+                    _ => log::info!("training: {m}"),
+                }
                 match m["t"].as_str().unwrap_or("") {
                     "error" => {
                         let (code, text) = (m["code"].as_str().unwrap_or("train"), m["text"].as_str().unwrap_or(""));

@@ -44,12 +44,17 @@ flowchart LR
 - 👂 **Comprendre les autres :** sous-titres de ce qu'ils disent, dans votre langue (moteurs cloud)
 - 🔊 **Son clair :** réduction du bruit intégrée et possibilité de vous entendre
 - 🗣️ **Votre voix :** clonage vocal avec le moteur local et Palabra ; ou une voix intégrée d'homme ou de femme
+- 🎓 **Entraînez votre voix :** lisez des phrases à voix haute pendant quelques minutes, et la voix locale s'entraîne sur votre PC. Sauvegarde et suppression incluses
+- 🔀 **Mixte :** un moteur cloud traduit et votre PC parle, avec une voix plus personnelle
 - 🎛️ **Sous contrôle :** limite quotidienne pour les moteurs payants, profils et export des transcriptions
 - 🪶 **Légère :** fermer la fenêtre pendant la traduction libère de la mémoire, et l'application reste dans la zone de notification
+- 🛟 **En cas de problème :** recherche de mise à jour et rapport d'erreur sans clés, enregistrements ni transcriptions
+
+<p align="center"><img src="../../docs/voice.png" alt="RustyTranslationNow" width="640"></p>
 
 ## 🚀 Installation
 
-1. Téléchargez l'installateur depuis [**Releases**](../../../../releases) et lancez-le. L'application s'appelle **RustyTranslationNow**.
+1. Téléchargez l'installateur depuis [**Releases**](../../../../releases) et lancez-le. L'application s'appelle **RustyTranslationNow**. Sans installation ? Le ZIP **portable** garde ses données dans son propre dossier.
 2. Installez en tant qu'administrateur le micro virtuel gratuit [**VB-CABLE**](https://vb-audio.com/Cable/), puis redémarrez.
 3. Ouvrez **Settings > Engine**, choisissez un moteur et collez sa clé.
 4. Ouvrez **Computer check**. Le test vérifie tout ce dont l'application a besoin et indique quoi corriger.
