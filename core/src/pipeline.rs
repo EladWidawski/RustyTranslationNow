@@ -11,7 +11,7 @@ use crate::audio::{Input, Output, Want};
 use crate::dsp::{self, Gate, Player, Resampler, FRAME, RATE};
 use crate::engine::{self, Cloud, Event, Mode};
 use crate::settings::{self, Settings, Usage};
-use crate::{lang, local};
+use crate::{hybrid, lang, local};
 
 pub const TRANSLATE: u8 = 0;
 pub const PASS: u8 = 1;
@@ -307,7 +307,7 @@ impl Worker {
             let cloud = self.cloud(&self.s.source, &self.s.target, self.s.echo)?;
             let (tx, rx) = mpsc::channel(4000 / cloud.block_ms());
             self.feeder = Some(Feeder::new(cloud.input_rate(), cloud.block_ms(), tx));
-            self.runtime.spawn(engine::run(cloud, rx, stop_rx, sink));
+            self.runtime.spawn(hybrid::run(cloud, self.s.clone(), rx, stop_rx, sink, false));
         }
         self.engine = Some(Running { stop, current });
         if self.s.incoming && self.s.engine != "local" {

@@ -66,6 +66,12 @@ const WORDS = {
   voice_first: ["עוד אין הקלטה של הקול שלך. לחץ על \"הקלט 12 שניות\".", "There is no recording of your voice yet. Press \"Record 12 seconds\"."],
   spare_note: ["אם ההקלטה שלך חסרה או שקטה, ידבר הקול: {}.", "If your recording is missing or silent, this voice speaks: {}."],
   e_voice_gone: ["קובץ ההקלטה לא נמצא. הקלט שוב.", "The recording was not found. Record again."],
+  own_speaker: ["תרגום בענן, קול מהמחשב", "Cloud translation, voice from this PC"],
+  own_speaker_on: ["השמע את התרגום בקול שנוצר אצלי", "Speak the translation with a voice made here"],
+  own_speaker_note: ["השירות מתרגם, והמנוע המקומי מדבר. צריך כרטיס NVIDIA. עד שהקול נטען, ואם הוא נכשל, יישמע הקול של השירות.", "The service translates and the local engine speaks. Needs an NVIDIA card. The service's own voice is heard until ours is loaded, or if it fails."],
+  e_hybrid_missing: ["כדי להשתמש בקול מהמחשב צריך להתקין את המנוע המקומי. בינתיים נשמע הקול של השירות.", "The voice from this PC needs the local engine to be installed. The service's voice is used for now."],
+  e_hybrid_language: ["הקול מהמחשב לא מדבר בשפה הזאת, לכן נשמע הקול של השירות.", "The voice from this PC does not speak this language, so the service's voice is used."],
+  e_hybrid_failed: ["הקול מהמחשב הפסיק לעבוד, לכן נשמע הקול של השירות. עצור והתחל כדי לנסות שוב.", "The voice from this PC stopped working, so the service's voice is used. Stop and start to try again."],
   voice: ["הקול שלי", "My voice"], voice_note: ["הקלטה של 12 שניות גורמת לתרגום להישמע כמוך. היא נשמרת רק כאן. הקלט רק את עצמך.", "A 12 second recording makes the translation sound like you. It stays here. Record only yourself."], record: ["הקלט 12 שניות", "Record 12 seconds"], recording: ["מקליט, דבר ברצף…", "Recording, keep talking…"], voice_del: ["מחק הקלטה", "Delete recording"], voice_ok: ["ההקלטה נשמרה.", "The recording is saved."], quiet: ["כמעט לא נשמע קול. קרב את המיקרופון ונסה שוב.", "Almost no sound. Move closer and try again."],
   glossary: ["מילון אישי", "Personal dictionary"], glossary_note: ["שמות, כינויים ומונחים, שורה לכל מילה: מקור = תרגום", "Names, nicknames and terms, one per line: word = replacement"], save: ["שמור", "Save"], saved: ["נשמר.", "Saved."],
 

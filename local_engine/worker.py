@@ -2,6 +2,7 @@
 
 Runs in its own Python 3.11 environment. Protocol: one JSON object per line.
   in : {"t":"config",...} once, then {"t":"audio","d":base64 PCM16 mono 16 kHz}
+       with "say": true in config: {"t":"say","text":...} and only the voice is loaded
   out: ready | source | target | audio (PCM16, "sr", in parts) | steps (seconds) | notice | error
 """
 from __future__ import annotations
@@ -277,12 +278,27 @@ class Voice:
 
 
 class Models:
-    def __init__(self, source: str, voice: str, spare: str = "", preset: dict = FAST):
+    def __init__(self, source: str, voice: str, spare: str = "", preset: dict = FAST, only_voice: bool = False):
         import torch  # first: loads the CUDA libraries that CTranslate2 also needs
 
         if not torch.cuda.is_available():
             raise RuntimeError("CUDA is not available. Update the NVIDIA driver.")
         from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+        if not only_voice:
+            self.load_ears(source, preset)
+        self.voice = Voice(ChatterboxMultilingualTTS.from_pretrained(device="cuda"),
+                           preset["steps"], preset["first"], preset["next"])
+        mine = bool(voice) and self.imitate(voice)
+        self.notice = "voice_silent" if voice and not mine else ""
+        if spare and not mine and not self.imitate(spare):
+            raise RuntimeError("the built-in voice could not be read")
+        # The first use of each model is slow. Better now than in the first sentence.
+        if not only_voice:
+            self.listen(np.zeros(SR, np.float32))
+        for _ in self.speak("Hello there.", "en"):
+            pass
+
+    def load_ears(self, source: str, preset: dict):
         from faster_whisper import WhisperModel
         from faster_whisper.vad import VadOptions, get_speech_timestamps
 
@@ -293,16 +309,6 @@ class Models:
         self.language = WHISPER_CODES.get(source, source)
         self.whisper = WhisperModel(name, device="cuda", compute_type="int8_float16")
         self.beam = preset["beam"]
-        self.voice = Voice(ChatterboxMultilingualTTS.from_pretrained(device="cuda"),
-                           preset["steps"], preset["first"], preset["next"])
-        mine = bool(voice) and self.imitate(voice)
-        self.notice = "voice_silent" if voice and not mine else ""
-        if spare and not mine and not self.imitate(spare):
-            raise RuntimeError("the built-in voice could not be read")
-        # The first use of each model is slow. Better now than in the first sentence.
-        self.listen(np.zeros(SR, np.float32))
-        for _ in self.speak("Hello there.", "en"):
-            pass
 
     def imitate(self, path: str) -> bool:
         """Uses the recorded voice, unless there is no speech in it."""
@@ -333,10 +339,12 @@ class Models:
 def serve(lines, emit, make_models=Models, translator=translate) -> None:
     config = json.loads(next(lines))
     preset = FAST if config.get("fast", True) else ACCURATE
-    models = make_models(config["source"], config.get("voice", ""), config.get("spare", ""), preset)
+    only_voice = bool(config.get("say"))
+    models = make_models(config["source"], config.get("voice", ""), config.get("spare", ""), preset, only_voice)
     if getattr(models, "notice", ""):
         emit({"t": "notice", "text": models.notice})
-    translator("שלום" if config["source"] == "he" else "Hello", config["source"], config["target"])
+    if not only_voice:
+        translator("שלום" if config["source"] == "he" else "Hello", config["source"], config["target"])
     heard: queue.Queue = queue.Queue()
     said: queue.Queue = queue.Queue()
 
@@ -379,10 +387,13 @@ def serve(lines, emit, make_models=Models, translator=translate) -> None:
     for thread in threads:
         thread.start()
     emit({"t": "ready"})
-    segmenter = Segmenter(models.find, preset["silence"], preset["longest"])
+    segmenter = None if only_voice else Segmenter(models.find, preset["silence"], preset["longest"])
     for line in lines:
         message = json.loads(line)
-        if message.get("t") == "audio":
+        if message.get("t") == "say":
+            for piece in sentences(message["text"]):
+                said.put((piece, None))
+        elif message.get("t") == "audio" and segmenter:
             pcm = np.frombuffer(base64.b64decode(message["d"]), "<i2").astype(np.float32) / 32768
             utterance = segmenter.feed(pcm)
             if utterance is not None:

@@ -317,16 +317,11 @@ pub async fn run(s: Settings, audio: mpsc::Receiver<Vec<i16>>, mut stop: watch::
     if *stop.borrow() {
         return;
     }
-    // Always the worker of this version, also with an engine that an older version installed.
-    let worker = crate::settings::dir().join("worker.py");
-    for (path, data) in [(&worker, FILES[0].1.as_bytes()), (&spare_file(), built_in(s.built_in_voice()))] {
-        if let Err(e) = std::fs::write(path, data) {
-            return sink(Event::Failed("local".into(), format!("{}: {e}", path.display())));
-        }
-    }
-    let mut command = std::process::Command::new(python(&root));
-    command.arg("-u").arg(&worker).envs(environment(&root, port)).current_dir(&root);
-    let result = talk(command, &s, audio, &mut stop, &sink, &root.join("worker.log")).await;
+    let command = match worker(&root, &s, port) {
+        Ok(command) => command,
+        Err(e) => return sink(Event::Failed("local".into(), format!("{e:#}"))),
+    };
+    let result = talk(command, &s, Feed::Audio(audio), &mut stop, &sink, &root.join("worker.log")).await;
     if let Err(e) = result {
         sink(Event::Failed("local".into(), e.to_string()));
     }
@@ -336,7 +331,42 @@ fn spare_file() -> PathBuf {
     crate::settings::dir().join("built-in-voice.wav")
 }
 
-pub async fn talk(mut command: std::process::Command, s: &Settings, mut audio: mpsc::Receiver<Vec<i16>>,
+/// Always the worker of this version, also with an engine that an older version installed.
+fn worker(root: &Path, s: &Settings, port: u16) -> Result<std::process::Command> {
+    let worker = crate::settings::dir().join("worker.py");
+    for (path, data) in [(&worker, FILES[0].1.as_bytes()), (&spare_file(), built_in(s.built_in_voice()))] {
+        std::fs::write(path, data).with_context(|| path.display().to_string())?;
+    }
+    let mut command = std::process::Command::new(python(root));
+    command.arg("-u").arg(&worker).envs(environment(root, port)).current_dir(root);
+    Ok(command)
+}
+
+/// Only the voice: speaks the texts that a cloud engine translated.
+pub async fn speak(s: Settings, texts: mpsc::UnboundedReceiver<String>, mut stop: watch::Receiver<bool>, sink: Sink) -> Result<()> {
+    let root = s.local_root();
+    talk(worker(&root, &s, PORT)?, &s, Feed::Text(texts), &mut stop, &sink, &root.join("worker.log")).await
+}
+
+/// What the worker gets.
+pub enum Feed {
+    Audio(mpsc::Receiver<Vec<i16>>),
+    Text(mpsc::UnboundedReceiver<String>),
+}
+
+impl Feed {
+    async fn line(&mut self) -> Option<String> {
+        match self {
+            Feed::Audio(audio) => audio.recv().await.map(|pcm| {
+                let bytes: Vec<u8> = pcm.iter().flat_map(|v| v.to_le_bytes()).collect();
+                format!("{{\"t\":\"audio\",\"d\":\"{}\"}}\n", B64.encode(bytes))
+            }),
+            Feed::Text(texts) => texts.recv().await.map(|text| format!("{}\n", json!({"t": "say", "text": text}))),
+        }
+    }
+}
+
+pub async fn talk(mut command: std::process::Command, s: &Settings, mut feed: Feed,
                   stop: &mut watch::Receiver<bool>, sink: &Sink, log: &Path) -> Result<()> {
     hidden(&mut command);
     let mut child = tokio::process::Command::from(command).stdin(Stdio::piped()).stdout(Stdio::piped())
@@ -345,19 +375,15 @@ pub async fn talk(mut command: std::process::Command, s: &Settings, mut audio: m
     if let Some(h) = child.raw_handle() { tie(h); }
     let mut input = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-    let config = json!({"t": "config", "source": s.source, "target": s.target, "voice": s.own_voice(), "spare": spare_file(), "fast": s.local_fast, "glossary": s.glossary});
+    let config = json!({"t": "config", "source": s.source, "target": s.target, "voice": s.own_voice(), "spare": spare_file(), "say": matches!(feed, Feed::Text(_)), "fast": s.local_fast, "glossary": s.glossary});
     input.write_all(format!("{config}\n").as_bytes()).await?;
     let mut ready = false;
     loop {
         tokio::select! {
             _ = stop.changed() => { let _ = child.kill().await; return Ok(()); }
-            block = audio.recv() => match block {
+            line = feed.line() => match line {
                 None => { let _ = child.kill().await; return Ok(()); }
-                Some(pcm) if ready => {
-                    let bytes: Vec<u8> = pcm.iter().flat_map(|v| v.to_le_bytes()).collect();
-                    let line = format!("{{\"t\":\"audio\",\"d\":\"{}\"}}\n", B64.encode(bytes));
-                    if input.write_all(line.as_bytes()).await.is_err() { ready = false; }
-                }
+                Some(line) if ready => if input.write_all(line.as_bytes()).await.is_err() { ready = false; },
                 Some(_) => {}
             },
             line = lines.next_line() => {

@@ -314,7 +314,9 @@ const PANELS = {
       S.engine === "local" ? section(t("speed"), el("div", { class: "uis", role: "radiogroup", "aria-label": t("speed") }, ...[true, false].map(fast =>
         el("button", { role: "radio", "aria-checked": String(S.local_fast === fast), onclick: pressed(() => change({ local_fast: fast })) }, t(fast ? "fast" : "accurate")))),
         note(t(S.local_fast ? "fast_note" : "accurate_note")), steps && note(`${t("last_steps")}: ${stepsText()}`)) : null,
-      S.engine === "local" ? voiceBox() : null,
+      S.engine !== "local" ? section(t("own_speaker"), tick(t("own_speaker_on"), "own_speaker"),
+        note(t(A.installed ? "own_speaker_note" : "e_hybrid_missing"))) : null,
+      S.engine === "local" || S.own_speaker ? voiceBox() : null,
       S.engine === "local" ? section(t("glossary"), note(t("glossary_note")), words, el("div", { class: "line", style: "margin-top:10px" }, button(t("save"), saveWords))) : null,
       S.engine !== "local" ? section(null, S.engine === "gemini" && tick(t("echo"), "echo"), S.engine === "palabra" && tick(t("clone"), "clone_voice"),
         S.engine !== "gemini" && field(t("limit"), el("input", { type: "number", min: 0, max: 1440, value: S.daily_limit, onchange: e => change({ daily_limit: Math.max(0, Math.round(+e.target.value || 0)) }) }), t("limit_note")),

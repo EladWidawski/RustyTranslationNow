@@ -11,7 +11,7 @@ use crate::dsp::{self, Resampler, RATE};
 use crate::engine::{self, Cloud, Event};
 use crate::settings::Settings;
 use crate::transcript::Transcript;
-use crate::{lang, local};
+use crate::{hybrid, lang, local};
 
 /// The steps, in order. The window shows them all from the start.
 pub const STEPS: [&str; 5] = ["f_connect", "f_heard", "f_said", "f_voice", "f_cable"];
@@ -191,7 +191,7 @@ pub fn run(s: &Settings, key: &str, runtime: &tokio::runtime::Handle, add: &(dyn
         Resampler::new(SENTENCE_RATE, rate).process(&sound, &mut speech);
         let blocks: Vec<Vec<i16>> = speech.chunks(size)
             .map(|c| { let mut b = dsp::to_i16(c); b.resize(size, 0); b }).collect();
-        let patience = if is_local { (Duration::from_secs(240), Duration::from_secs(60)) }
+        let patience = if is_local || s.own_speaker { (Duration::from_secs(240), Duration::from_secs(60)) }
                        else { (Duration::from_secs(30), Duration::from_secs(20)) };
         let settings = Settings { source: source.into(), target: target.clone(), ..s.clone() };
         crate::wait(runtime, async {
@@ -200,7 +200,7 @@ pub fn run(s: &Settings, key: &str, runtime: &tokio::runtime::Handle, add: &(dyn
             let (audio, audio_rx) = mpsc::channel(400);
             let (stop, stop_rx) = watch::channel(false);
             let task = if is_local { tokio::spawn(local::run(settings, audio_rx, stop_rx, sink)) }
-                       else { tokio::spawn(engine::run(cloud, audio_rx, stop_rx, sink)) };
+                       else { tokio::spawn(hybrid::run(cloud, settings, audio_rx, stop_rx, sink, true)) };
             let shown = std::sync::atomic::AtomicUsize::new(0);
             let reply = talk(events, audio, blocks, block_ms, patience, &|i| {
                 if shown.fetch_max(i, std::sync::atomic::Ordering::Relaxed) < i { add(step(STEPS[i], "run", "", "")); }

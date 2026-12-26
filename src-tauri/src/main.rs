@@ -104,7 +104,7 @@ fn change(app: AppHandle, state: State<App>, patch: Value) -> Answer<Settings> {
     if let Some(p) = &*state.pipeline.lock().unwrap() {
         let engine = |s: &Settings| (s.engine.clone(), s.source.clone(), s.target.clone(), s.echo, s.clone_voice,
                                      s.glossary.clone(), s.voice_sample.clone(), s.local_fast,
-                                     s.local_voice.clone(), s.spare_voice.clone());
+                                     s.local_voice.clone(), s.spare_voice.clone(), s.own_speaker);
         let devices = |s: &Settings| (s.mic.clone(), s.virtual_out.clone(), s.headphones.clone(), s.monitor, s.incoming);
         if devices(&before) != devices(&now) {
             p.reopen_devices();

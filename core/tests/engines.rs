@@ -212,7 +212,92 @@ sys.exit(3)"#;
         tokio::time::sleep(Duration::from_secs(5)).await;
     });
     let log = std::env::temp_dir().join("lt-test.log");
-    let e = lt_core::local::talk(command, &Default::default(), rx, &mut stop_rx, &sink, &log).await.unwrap_err();
+    let e = lt_core::local::talk(command, &Default::default(), lt_core::local::Feed::Audio(rx), &mut stop_rx, &sink, &log).await.unwrap_err();
     assert!(e.to_string().contains('3'), "{e}");
     assert!(events.lock().unwrap().contains(&Event::Audio(vec![5, 6], 24_000)));
+}
+
+/// Cloud text is spoken by the local voice, and the service's voice is back when that fails.
+#[tokio::test]
+async fn the_local_voice_speaks_cloud_translations() {
+    let say = |text: &str, v: i16| json!({"serverContent": {"outputTranscription": {"text": text},
+        "modelTurn": {"parts": [{"inlineData": {"data": sound(v)}}]}}});
+    let (url, _, _) = server(vec![Ok(vec![json!({"setupComplete": {}}), say("Good morning. How", 7), say(" are you", 7)])]).await;
+    let events: Arc<Mutex<Vec<Event>>> = Default::default();
+    let log = events.clone();
+    let sink: engine::Sink = Arc::new(move |e| log.lock().unwrap().push(e));
+    let (_audio, rx) = mpsc::channel(10);
+    let (stop, stop_rx) = watch::channel(false);
+    let heard: Arc<Mutex<Vec<String>>> = Default::default();
+    let texts2 = heard.clone();
+    let (loaded, wait_load) = tokio::sync::oneshot::channel::<()>();
+    let task = tokio::spawn(lt_core::hybrid::with_speaker(cloud("gemini", &url), rx, stop_rx, sink, false, move |mut texts, _, out| async move {
+        out(Event::Ready);
+        let _ = loaded.send(());
+        while let Some(text) = texts.recv().await {
+            texts2.lock().unwrap().push(text);
+            out(Event::Audio(vec![1], 24_000));
+            if texts2.lock().unwrap().len() == 2 { break; }
+        }
+        anyhow::bail!("gone")
+    }));
+    wait_load.await.unwrap();
+    until(|| events.lock().unwrap().contains(&Event::Notice("hybrid_failed".into()))).await;
+    assert_eq!(*heard.lock().unwrap(), ["Good morning.", "How are you"]);
+    let e = events.lock().unwrap().clone();
+    assert!(e.contains(&Event::Audio(vec![1], 24_000)) && !e.contains(&Event::Audio(vec![7], 24_000)), "{e:?}");
+    assert!(e.contains(&Event::Text { target: true, text: " are you".into(), mode: Mode::Append }));
+    stop.send(true).unwrap();
+    task.await.unwrap();
+}
+
+/// With the installed engine: LT_ENGINE=<folder> cargo test -p lt-core real_voice -- --ignored --nocapture
+#[tokio::test]
+#[ignore]
+async fn real_voice_for_cloud_text() {
+    let Some(root) = std::env::var_os("LT_ENGINE") else { panic!("LT_ENGINE is not set") };
+    let part = |text: &str| json!({"serverContent": {"outputTranscription": {"text": text}, "modelTurn": {"parts": [{"inlineData": {"data": sound(7)}}]}}});
+    let (url, _, _) = server(vec![Ok(vec![json!({"setupComplete": {}})]), ]).await;
+    // A second server speaks only when the voice is ready, so it is started by hand.
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let late = format!("ws://{}", listener.local_addr().unwrap());
+    let (go, mut gone) = mpsc::channel::<()>(1);
+    tokio::spawn(async move {
+        let mut ws = tokio_tungstenite::accept_async(listener.accept().await.unwrap().0).await.unwrap();
+        ws.next().await;
+        ws.send(Message::text(json!({"setupComplete": {}}).to_string())).await.unwrap();
+        gone.recv().await;
+        for text in ["Hello, how are", " you doing today? I live", " in a small town."] {
+            ws.send(Message::text(part(text).to_string())).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+        tokio::time::sleep(Duration::from_secs(30)).await;
+    });
+    drop(url);
+    let s = lt_core::settings::Settings { own_speaker: true, local_dir: root.to_string_lossy().into(), local_voice: "woman".into(), ..Default::default() };
+    let (tx, mut events) = mpsc::unbounded_channel();
+    let started = std::time::Instant::now();
+    let sink: engine::Sink = Arc::new(move |e| { let _ = tx.send((std::time::Instant::now(), e)); });
+    let (_audio, rx) = mpsc::channel(10);
+    let (stop, stop_rx) = watch::channel(false);
+    let task = tokio::spawn(lt_core::hybrid::run(cloud("gemini", &late), s, rx, stop_rx, sink, true));
+    let (mut sentence, mut samples, mut first) = (None, 0, None);
+    while let Ok(Some((at, e))) = tokio::time::timeout(Duration::from_secs(if first.is_some() { 5 } else { 90 }), events.recv()).await {
+        match e {
+            Event::Ready => { println!("voice ready after {:.1} s", started.elapsed().as_secs_f32()); go.send(()).await.unwrap(); }
+            Event::Text { target: true, text, .. } => if text.contains('?') { sentence = Some(at); },
+            Event::Audio(pcm, rate) => {
+                assert!(pcm.len() > 1, "the service's own voice was heard");
+                if first.is_none() { first = Some(at); println!("first sound {:.2} s after the sentence", (at - sentence.unwrap()).as_secs_f32()); }
+                samples += pcm.len();
+                assert_eq!(rate, 24_000);
+            }
+            Event::Notice(n) | Event::Failed(n, _) => panic!("{n}"),
+            _ => {}
+        }
+    }
+    println!("{:.1} s of speech", samples as f32 / 24_000.0);
+    assert!(samples > 24_000);
+    stop.send(true).unwrap();
+    task.await.unwrap();
 }

@@ -6,6 +6,7 @@ pub mod dsp;
 pub mod engine;
 pub mod fulltest;
 pub mod hotkeys;
+pub mod hybrid;
 pub mod lang;
 pub mod local;
 pub mod pipeline;

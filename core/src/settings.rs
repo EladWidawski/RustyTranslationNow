@@ -37,6 +37,8 @@ pub struct Settings {
     /// Local engine: a sooner answer, or a more careful one.
     pub local_fast: bool,
     pub voice_sample: String,
+    /// Cloud translation is spoken by the local voice.
+    pub own_speaker: bool,
     /// Who speaks in the local engine: "mine" (the recording), "man" or "woman".
     pub local_voice: String,
     /// The voice instead of a missing or silent recording: "man" or "woman".
@@ -54,7 +56,7 @@ impl Default for Settings {
             monitor: false, monitor_volume: 0.7, output_volume: 1.0, original_mix: 0.0, gate_db: -50.0,
             denoise: true, ptt: false, echo: true, clone_voice: false, incoming: false, overlay: false,
             overlay_size: 22, hotkeys: keys.map(|(k, v)| (k.into(), v.into())).into(), glossary: BTreeMap::new(),
-            daily_limit: 0, local_dir: String::new(), local_fast: true, voice_sample: String::new(), local_voice: "mine".into(), spare_voice: "man".into(), profiles: BTreeMap::new(),
+            daily_limit: 0, local_dir: String::new(), local_fast: true, voice_sample: String::new(), own_speaker: false, local_voice: "mine".into(), spare_voice: "man".into(), profiles: BTreeMap::new(),
             welcomed: false,
         }
     }

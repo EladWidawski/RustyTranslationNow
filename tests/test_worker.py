@@ -24,7 +24,7 @@ def loud(audio):
 class Models:
     find, notice = staticmethod(loud), "voice_silent"
 
-    def __init__(self, source, voice, spare, preset):
+    def __init__(self, source, voice, spare, preset, only_voice):
         self.preset = preset
 
     def listen(self, audio):
@@ -60,6 +60,12 @@ class Worker(unittest.TestCase):
         sound = np.concatenate([speech, rest, speech, rest, rest])
         self.assertEqual(sum(m["t"] == "source" for m in talk(sound, fast=True)), 2)
         self.assertEqual(sum(m["t"] == "source" for m in talk(sound, fast=False)), 1)
+
+    def test_only_the_voice(self):
+        out = []
+        lines = [{"source": "he", "target": "en", "say": True}, {"t": "say", "text": "Good morning to you all. How are you?"}]
+        worker.serve(iter(map(json.dumps, lines)), out.append, Models, None)
+        self.assertEqual([m["t"] for m in out], ["notice", "ready"] + ["audio"] * 4)
 
     def test_a_click_is_not_a_voice(self):
         sound = np.zeros(SR * 12, np.float32)
