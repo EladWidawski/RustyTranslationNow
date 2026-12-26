@@ -43,7 +43,7 @@ flowchart LR
 - 💬 **Sous-titres en direct**, y compris au-dessus des autres fenêtres (jeux en mode sans bordure)
 - 👂 **Comprendre les autres :** sous-titres de ce qu'ils disent, dans votre langue (moteurs cloud)
 - 🔊 **Son clair :** réduction du bruit intégrée et possibilité de vous entendre
-- 🗣️ **Votre voix :** clonage vocal avec le moteur local et Palabra
+- 🗣️ **Votre voix :** clonage vocal avec le moteur local et Palabra ; ou une voix intégrée d'homme ou de femme
 - 🎛️ **Sous contrôle :** limite quotidienne pour les moteurs payants, profils et export des transcriptions
 - 🪶 **Légère :** fermer la fenêtre pendant la traduction libère de la mémoire, et l'application reste dans la zone de notification
 

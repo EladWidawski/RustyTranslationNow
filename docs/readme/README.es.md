@@ -43,7 +43,7 @@ flowchart LR
 - 💬 **Subtítulos en vivo**, también flotando sobre otras ventanas (juegos en modo sin bordes)
 - 👂 **Entiende a los demás:** subtítulos de lo que dicen, en tu idioma (motores en la nube)
 - 🔊 **Sonido limpio:** reducción de ruido integrada y opción de oírte
-- 🗣️ **Tu voz:** clonación de voz con el motor local y Palabra
+- 🗣️ **Tu voz:** clonación de voz con el motor local y Palabra; o una voz integrada de hombre o de mujer
 - 🎛️ **Bajo control:** límite diario para motores de pago, perfiles y exportación de transcripciones
 - 🪶 **Ligera:** al cerrar la ventana mientras traduce se libera memoria, y la app sigue en la bandeja
 

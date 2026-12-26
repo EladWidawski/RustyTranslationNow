@@ -43,7 +43,7 @@ flowchart LR
 - 💬 **Napisy na żywo**, także nad innymi oknami (gry w trybie bez ramki)
 - 👂 **Zrozum innych:** napisy do ich wypowiedzi w Twoim języku (silniki w chmurze)
 - 🔊 **Czysty dźwięk:** wbudowana redukcja szumów i możliwość słyszenia siebie
-- 🗣️ **Twój głos:** klonowanie głosu w silniku lokalnym i Palabra
+- 🗣️ **Twój głos:** klonowanie głosu w silniku lokalnym i Palabra; albo wbudowany głos męski lub kobiecy
 - 🎛️ **Kontrola:** dzienny limit dla płatnych silników, profile i eksport transkrypcji
 - 🪶 **Lekkość:** zamknięcie okna podczas tłumaczenia zwalnia pamięć, a aplikacja zostaje w zasobniku
 

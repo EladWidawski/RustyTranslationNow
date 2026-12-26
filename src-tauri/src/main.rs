@@ -103,7 +103,8 @@ fn change(app: AppHandle, state: State<App>, patch: Value) -> Answer<Settings> {
     now.save().map_err(words)?;
     if let Some(p) = &*state.pipeline.lock().unwrap() {
         let engine = |s: &Settings| (s.engine.clone(), s.source.clone(), s.target.clone(), s.echo, s.clone_voice,
-                                     s.glossary.clone(), s.voice_sample.clone(), s.local_fast);
+                                     s.glossary.clone(), s.voice_sample.clone(), s.local_fast,
+                                     s.local_voice.clone(), s.spare_voice.clone());
         let devices = |s: &Settings| (s.mic.clone(), s.virtual_out.clone(), s.headphones.clone(), s.monitor, s.incoming);
         if devices(&before) != devices(&now) {
             p.reopen_devices();
@@ -420,7 +421,7 @@ fn record_voice(app: AppHandle, state: State<App>) -> Answer<Settings> {
     let data = lt_core::dsp::to_i16(&loud);
     let path = settings::dir().join("my-voice.wav");
     std::fs::write(&path, wav(&data, sound.1 as u32)).map_err(words)?;
-    change(app.clone(), app.state(), json!({"voice_sample": path}))
+    change(app.clone(), app.state(), json!({"voice_sample": path, "local_voice": "mine"}))
 }
 
 fn wav(data: &[i16], rate: u32) -> Vec<u8> {
@@ -457,6 +458,18 @@ fn save_profile(app: AppHandle, state: State<App>, name: String) -> Answer<Setti
     let mut all = s.profiles.clone();
     all.insert(name, s.profile());
     change(app.clone(), app.state(), json!({"profiles": all}))
+}
+
+/// A voice to listen to in the window, as a data address.
+#[tauri::command(async)]
+fn hear_voice(state: State<App>, voice: String) -> Answer<String> {
+    use base64::Engine as _;
+    let data = if voice == "mine" {
+        std::fs::read(&state.shared.settings.read().unwrap().voice_sample).map_err(|e| format!("voice_gone: {e}"))?
+    } else {
+        local::built_in(&voice).to_vec()
+    };
+    Ok(format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(data)))
 }
 
 #[tauri::command(async)]
@@ -592,7 +605,7 @@ fn main() {
         .manage(state)
         .invoke_handler(tauri::generate_handler![load, change, save_key, devices, levels, usage, start, stop, set_mode,
             clear_text, save_text, check_computer, full_check, rename_mic, check_local, choose_folder, install_local, cancel_install,
-            remove_local, record_voice, delete_voice, save_profile, open, copy])
+            remove_local, record_voice, delete_voice, save_profile, open, copy, hear_voice])
         .setup(move |app| {
             let handle = app.handle().clone();
             let _ = WINDOW.set(handle.clone());

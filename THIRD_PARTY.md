@@ -14,4 +14,5 @@ The project's own code is covered by [LICENSE](LICENSE). These parts have their 
 | [TranslateGemma](https://ai.google.dev/gemma/terms) | Local translation | Gemma Terms of Use | Downloaded during local setup |
 | [ivrit.ai Whisper](https://huggingface.co/ivrit-ai/whisper-large-v3-turbo-ct2) | Hebrew recognition | Apache-2.0 | Downloaded during local setup |
 | [Chatterbox](https://github.com/resemble-ai/chatterbox) | Local voice | MIT. Its output carries an inaudible watermark | Downloaded during local setup |
+| `core/voices` | The built-in man's and woman's voice | Computer voices made with Chatterbox, MIT. They are not recordings of a person | Included |
 | `core/speech` | The sentence of the full check | Computer voices made with Chatterbox, MIT | Included |

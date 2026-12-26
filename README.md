@@ -43,7 +43,7 @@ flowchart LR
 - 💬 **Live captions**, also floating above other windows (games in borderless mode)
 - 👂 **Understand others:** captions for what they say, in your language (cloud engines)
 - 🔊 **Clear sound:** built-in noise removal, and an option to hear yourself
-- 🗣️ **Your voice:** voice cloning with the local engine and Palabra
+- 🗣️ **Your voice:** voice cloning with the local engine and Palabra; or a built-in man's or woman's voice
 - 🎛️ **In control:** a daily limit for paid engines, profiles and transcript export
 - 🪶 **Light:** closing the window while translating frees its memory, and the app stays in the tray
 

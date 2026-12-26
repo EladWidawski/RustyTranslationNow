@@ -26,6 +26,11 @@ const FILES: [(&str, &str); 3] = [
     ("overrides.txt", include_str!("../../local_engine/overrides.txt")),
 ];
 
+/// Voices of nobody: computer made, see THIRD_PARTY.md.
+pub fn built_in(voice: &str) -> &'static [u8] {
+    if voice == "woman" { include_bytes!("../voices/woman.wav") } else { include_bytes!("../voices/man.wav") }
+}
+
 pub fn installed(root: &Path) -> bool {
     std::fs::read_to_string(root.join(MARKER)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok())
         .is_some_and(|v| v["version"] == VERSION && v["ready"] == true) && python(root).exists()
@@ -314,8 +319,10 @@ pub async fn run(s: Settings, audio: mpsc::Receiver<Vec<i16>>, mut stop: watch::
     }
     // Always the worker of this version, also with an engine that an older version installed.
     let worker = crate::settings::dir().join("worker.py");
-    if let Err(e) = std::fs::write(&worker, FILES[0].1) {
-        return sink(Event::Failed("local".into(), format!("{}: {e}", worker.display())));
+    for (path, data) in [(&worker, FILES[0].1.as_bytes()), (&spare_file(), built_in(s.built_in_voice()))] {
+        if let Err(e) = std::fs::write(path, data) {
+            return sink(Event::Failed("local".into(), format!("{}: {e}", path.display())));
+        }
     }
     let mut command = std::process::Command::new(python(&root));
     command.arg("-u").arg(&worker).envs(environment(&root, port)).current_dir(&root);
@@ -323,6 +330,10 @@ pub async fn run(s: Settings, audio: mpsc::Receiver<Vec<i16>>, mut stop: watch::
     if let Err(e) = result {
         sink(Event::Failed("local".into(), e.to_string()));
     }
+}
+
+fn spare_file() -> PathBuf {
+    crate::settings::dir().join("built-in-voice.wav")
 }
 
 pub async fn talk(mut command: std::process::Command, s: &Settings, mut audio: mpsc::Receiver<Vec<i16>>,
@@ -334,7 +345,7 @@ pub async fn talk(mut command: std::process::Command, s: &Settings, mut audio: m
     if let Some(h) = child.raw_handle() { tie(h); }
     let mut input = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-    let config = json!({"t": "config", "source": s.source, "target": s.target, "voice": s.voice_sample, "fast": s.local_fast, "glossary": s.glossary});
+    let config = json!({"t": "config", "source": s.source, "target": s.target, "voice": s.own_voice(), "spare": spare_file(), "fast": s.local_fast, "glossary": s.glossary});
     input.write_all(format!("{config}\n").as_bytes()).await?;
     let mut ready = false;
     loop {
@@ -391,6 +402,17 @@ mod tests {
         assert_eq!(listed(&format!("{sum} *y.zip"), "x.zip"), None);
         assert_eq!(listed(&sum, "x.zip"), Some(sum));
         assert_eq!(plain("\x1b[?25lpulling 5%\x1b[K"), "pulling 5%");
+    }
+
+    #[test]
+    fn who_speaks() {
+        let mut s = Settings { voice_sample: "me.wav".into(), ..Default::default() };
+        assert_eq!((s.own_voice(), s.built_in_voice()), ("me.wav", "man"));
+        s.spare_voice = "woman".into();
+        assert_eq!(s.built_in_voice(), "woman");
+        s.local_voice = "man".into();
+        assert_eq!((s.own_voice(), s.built_in_voice()), ("", "man"));
+        assert!(built_in("man") != built_in("woman") && ["man", "woman"].iter().all(|v| built_in(v).starts_with(b"RIFF")));
     }
 
     #[test]

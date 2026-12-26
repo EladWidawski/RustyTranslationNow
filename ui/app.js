@@ -314,8 +314,7 @@ const PANELS = {
       S.engine === "local" ? section(t("speed"), el("div", { class: "uis", role: "radiogroup", "aria-label": t("speed") }, ...[true, false].map(fast =>
         el("button", { role: "radio", "aria-checked": String(S.local_fast === fast), onclick: pressed(() => change({ local_fast: fast })) }, t(fast ? "fast" : "accurate")))),
         note(t(S.local_fast ? "fast_note" : "accurate_note")), steps && note(`${t("last_steps")}: ${stepsText()}`)) : null,
-      S.engine === "local" ? section(t("voice"), note(t("voice_note")), el("div", { class: "line" },
-        button(t(recording ? "recording" : "record"), recordVoice, false, recording), S.voice_sample && button(t("voice_del"), async () => { S = await invoke("delete_voice"); drawSettings(); }))) : null,
+      S.engine === "local" ? voiceBox() : null,
       S.engine === "local" ? section(t("glossary"), note(t("glossary_note")), words, el("div", { class: "line", style: "margin-top:10px" }, button(t("save"), saveWords))) : null,
       S.engine !== "local" ? section(null, S.engine === "gemini" && tick(t("echo"), "echo"), S.engine === "palabra" && tick(t("clone"), "clone_voice"),
         S.engine !== "gemini" && field(t("limit"), el("input", { type: "number", min: 0, max: 1440, value: S.daily_limit, onchange: e => change({ daily_limit: Math.max(0, Math.round(+e.target.value || 0)) }) }), t("limit_note")),
@@ -416,7 +415,34 @@ async function runCheck() {
 }
 let steps = null; // seconds in the last sentence of the local engine
 const stepsText = () => ["s_pause", "s_listen", "s_translate", "s_voice"].map((k, i) => `${t(k)} ${steps[i].toFixed(1)}`).join(" · ");
+// The voice that speaks now: the recording only when there is one.
+const speaker = () => S.local_voice === "mine" && !S.voice_sample ? S.spare_voice : S.local_voice;
+let playing = null;
+async function hearVoice() {
+  if (playing) { playing.pause(); playing = null; return drawSettings(); }
+  const sound = new Audio(await invoke("hear_voice", { voice: speaker() }));
+  sound.onended = () => { if (playing === sound) { playing = null; drawSettings(); } };
+  await sound.play();
+  playing = sound;
+  drawSettings();
+}
+function voiceBox() {
+  const now = speaker();
+  const choose = voice => async () => {
+    if (voice === "mine" && !S.voice_sample) return toast(t("voice_first"));
+    playing?.pause(); playing = null;
+    await change(voice === "mine" ? { local_voice: voice } : { local_voice: voice, spare_voice: voice });
+  };
+  return section(t("speaker"),
+    el("div", { class: "uis", role: "radiogroup", "aria-label": t("speaker") }, ...["man", "woman", "mine"].map(v =>
+      el("button", { role: "radio", "aria-checked": String(now === v), onclick: pressed(choose(v)) }, t(v === "mine" ? "voice" : v)))),
+    el("div", { class: "line", style: "margin:10px 0" }, button(t(playing ? "hear_stop" : "hear"), hearVoice, false, recording)),
+    note(t("spare_note", t(S.spare_voice))), note(t("voice_note")),
+    el("div", { class: "line" }, button(t(recording ? "recording" : "record"), recordVoice, false, recording),
+      S.voice_sample && button(t("voice_del"), async () => { playing?.pause(); playing = null; S = await invoke("delete_voice"); drawSettings(); })));
+}
 async function recordVoice() {
+  playing?.pause(); playing = null;
   recording = true;
   drawSettings();
   try { S = await invoke("record_voice"); toast(t("voice_ok")); }

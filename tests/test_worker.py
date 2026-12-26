@@ -24,7 +24,7 @@ def loud(audio):
 class Models:
     find, notice = staticmethod(loud), "voice_silent"
 
-    def __init__(self, source, voice, preset):
+    def __init__(self, source, voice, spare, preset):
         self.preset = preset
 
     def listen(self, audio):

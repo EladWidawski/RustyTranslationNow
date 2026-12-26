@@ -277,7 +277,7 @@ class Voice:
 
 
 class Models:
-    def __init__(self, source: str, voice: str, preset: dict = FAST):
+    def __init__(self, source: str, voice: str, spare: str = "", preset: dict = FAST):
         import torch  # first: loads the CUDA libraries that CTranslate2 also needs
 
         if not torch.cuda.is_available():
@@ -295,7 +295,10 @@ class Models:
         self.beam = preset["beam"]
         self.voice = Voice(ChatterboxMultilingualTTS.from_pretrained(device="cuda"),
                            preset["steps"], preset["first"], preset["next"])
-        self.notice = "" if not voice or self.imitate(voice) else "voice_silent"
+        mine = bool(voice) and self.imitate(voice)
+        self.notice = "voice_silent" if voice and not mine else ""
+        if spare and not mine and not self.imitate(spare):
+            raise RuntimeError("the built-in voice could not be read")
         # The first use of each model is slow. Better now than in the first sentence.
         self.listen(np.zeros(SR, np.float32))
         for _ in self.speak("Hello there.", "en"):
@@ -330,7 +333,7 @@ class Models:
 def serve(lines, emit, make_models=Models, translator=translate) -> None:
     config = json.loads(next(lines))
     preset = FAST if config.get("fast", True) else ACCURATE
-    models = make_models(config["source"], config.get("voice", ""), preset)
+    models = make_models(config["source"], config.get("voice", ""), config.get("spare", ""), preset)
     if getattr(models, "notice", ""):
         emit({"t": "notice", "text": models.notice})
     translator("שלום" if config["source"] == "he" else "Hello", config["source"], config["target"])

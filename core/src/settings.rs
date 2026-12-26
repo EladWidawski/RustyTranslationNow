@@ -37,6 +37,10 @@ pub struct Settings {
     /// Local engine: a sooner answer, or a more careful one.
     pub local_fast: bool,
     pub voice_sample: String,
+    /// Who speaks in the local engine: "mine" (the recording), "man" or "woman".
+    pub local_voice: String,
+    /// The voice instead of a missing or silent recording: "man" or "woman".
+    pub spare_voice: String,
     pub profiles: BTreeMap<String, serde_json::Value>,
     pub welcomed: bool,
 }
@@ -50,7 +54,7 @@ impl Default for Settings {
             monitor: false, monitor_volume: 0.7, output_volume: 1.0, original_mix: 0.0, gate_db: -50.0,
             denoise: true, ptt: false, echo: true, clone_voice: false, incoming: false, overlay: false,
             overlay_size: 22, hotkeys: keys.map(|(k, v)| (k.into(), v.into())).into(), glossary: BTreeMap::new(),
-            daily_limit: 0, local_dir: String::new(), local_fast: true, voice_sample: String::new(), profiles: BTreeMap::new(),
+            daily_limit: 0, local_dir: String::new(), local_fast: true, voice_sample: String::new(), local_voice: "mine".into(), spare_voice: "man".into(), profiles: BTreeMap::new(),
             welcomed: false,
         }
     }
@@ -159,6 +163,17 @@ impl Settings {
     pub fn profile(&self) -> serde_json::Value {
         let all = serde_json::to_value(self).unwrap_or_default();
         PROFILE.iter().map(|k| (k.to_string(), all[*k].clone())).collect::<serde_json::Map<_, _>>().into()
+    }
+
+    /// The built-in voice that speaks, or that waits in reserve.
+    pub fn built_in_voice(&self) -> &'static str {
+        let name = if self.local_voice == "mine" { &self.spare_voice } else { &self.local_voice };
+        if name == "woman" { "woman" } else { "man" }
+    }
+
+    /// The recording, when it was chosen and exists.
+    pub fn own_voice(&self) -> &str {
+        if self.local_voice == "mine" { &self.voice_sample } else { "" }
     }
 
     pub fn local_root(&self) -> PathBuf {

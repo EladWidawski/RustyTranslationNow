@@ -43,7 +43,7 @@ flowchart LR
 - 💬 **Live-Untertitel**, auch schwebend über anderen Fenstern (Spiele im randlosen Modus)
 - 👂 **Andere verstehen:** Untertitel zu dem, was sie sagen, in deiner Sprache (Cloud-Engines)
 - 🔊 **Klarer Klang:** integrierte Rauschunterdrückung und die Option, dich selbst zu hören
-- 🗣️ **Deine Stimme:** Stimmklonen mit der lokalen Engine und Palabra
+- 🗣️ **Deine Stimme:** Stimmklonen mit der lokalen Engine und Palabra; oder eine eingebaute Männer- oder Frauenstimme
 - 🎛️ **Alles im Griff:** Tageslimit für kostenpflichtige Engines, Profile und Export von Transkripten
 - 🪶 **Schlank:** Wird das Fenster beim Übersetzen geschlossen, wird Speicher frei, und die App bleibt im Infobereich
 
