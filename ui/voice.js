@@ -4,9 +4,9 @@ let V = null, line = 0, reading = false, train = null, sound = null;
 const readLang = () => V?.lang ?? (S.ui === "he" ? "he" : "en");
 const clock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
-async function loadVoice(lang = readLang()) {
-  const other = V?.lang !== lang;
-  V = { ...await invoke("my_voice", { language: lang }), lang };
+async function loadVoice(code = readLang()) {
+  const other = V?.lang !== code;
+  V = { ...await invoke("my_voice", { language: code }), lang: code };
   A.trained = V.trained;
   if (other) line = Math.max(0, V.lines.findIndex(s => !s));
   if (tab === "voice") drawSettings();
@@ -71,11 +71,11 @@ PANELS.voice = () => {
   const record = button(t(reading === "ending" ? "vt_checking" : reading ? "vt_end" : V.lines[line] ? "vt_again" : "vt_record"), readLine, true, reading === "ending" || !!train);
   record.id = "read-go";
   const read = section(t("vt_read"), note(t("vt_intro")),
-    el("div", { class: "uis", role: "radiogroup", "aria-label": t("vt_language") }, ...[["he", "עברית"], ["en", "English"]].map(([code, name]) =>
-      el("button", { role: "radio", "aria-checked": String(V.lang === code), disabled: busy, onclick: pressed(() => loadVoice(code)) }, name))),
+    el("div", { class: "uis", role: "radiogroup", "aria-label": t("vt_language") }, ...V.langs.map(code =>
+      el("button", { role: "radio", "aria-checked": String(V.lang === code), disabled: busy, onclick: pressed(() => loadVoice(code)) }, flag(lang(code)), lang(code).native))),
     el("div", { class: "reader" + (reading ? " live" : "") },
       el("small", {}, `${line + 1} / ${V.texts.length}`, V.lines[line] ? el("b", { class: "ok" }, ` ✓ ${V.lines[line].toFixed(1)}`) : null),
-      el("p", { dir: V.lang === "he" ? "rtl" : "ltr", lang: V.lang }, V.texts[line])),
+      el("p", { dir: ["he", "ar"].includes(V.lang) ? "rtl" : "ltr", lang: V.lang }, V.texts[line])),
     el("div", { class: "line" }, record, button(t("vt_prev"), go(line - 1), false, busy || line === 0), button(t("vt_next"), go(line + 1), false, busy || line === V.texts.length - 1),
       V.lines[line] > 0 && hearButton(`line-${line}`),
       V.lines[line] > 0 && button(t("del"), async () => { V = { ...await invoke("voice_forget", { language: V.lang, index: line }), lang: V.lang }; drawSettings(); }, false, busy)),
@@ -88,9 +88,9 @@ PANELS.voice = () => {
         button(t(train.pausing ? "stopping" : "vt_pause"), () => { train.pausing = true; drawSettings(); return invoke("voice_stop"); }, false, !!train.pausing))
       : el("div", { class: "line" }, button(t(V.paused ? "vt_continue" : V.trained ? "vt_retrain" : "vt_start"), startTraining, true, busy || !enough || !A.installed),
         V.paused && note(t("vt_can_continue"))));
-  const r = V.result, langs = ["en", "he"].filter(l => V.samples.includes("after-" + l));
+  const r = V.result, langs = V.langs.filter(l => V.samples.includes("after-" + l));
   const compare = V.trained && section(t("vt_compare"), note(t("vt_compare_note")),
-    ...langs.map(l => el("div", { class: "row" }, el("span", {}, l === "he" ? "עברית" : "English"), el("div", { class: "line" },
+    ...langs.map(l => el("div", { class: "row" }, el("span", { class: "named" }, flag(lang(l)), lang(l).native), el("div", { class: "line" },
       ...["before", "after"].map(k => { const name = `${k}-${l}`, b = hearButton(name); b.prepend(`${t("vt_" + k)}: `); return b; })))),
     r && note(t(r.after - r.before >= 0.01 ? "vt_closer" : r.after - r.before <= -0.01 ? "vt_further" : "vt_same", `\u2066${Math.round(r.before * 100)}% → ${Math.round(r.after * 100)}%\u2069`)),
     el("div", { class: "line" }, S.local_voice === "trained" ? el("b", { class: "ok" }, t("vt_used"))

@@ -20,14 +20,27 @@ pub fn folder() -> PathBuf {
     crate::settings::dir().join("MyVoice")
 }
 
-/// The sentences to read. Hebrew or English.
+/// The languages that have sentences to read. The local voice speaks all of them.
+pub const LANGS: [&str; 7] = ["he", "en", "de", "ru", "ar", "es", "fr"];
+
+/// One of ours, because the name also becomes part of a file name.
+fn known(lang: &str) -> &'static str {
+    LANGS.iter().find(|l| **l == lang).unwrap_or(&"en")
+}
+
+/// The sentences to read.
 pub fn reading(lang: &str) -> Vec<String> {
     let all: Value = serde_json::from_str(include_str!("../voices/reading.json")).expect("reading.json");
-    serde_json::from_value(all[if lang == "he" { "he" } else { "en" }].clone()).expect("reading.json")
+    serde_json::from_value(all[known(lang)].clone()).expect("reading.json")
+}
+
+/// The same sentence before and after training: "before-en".
+fn samples() -> impl Iterator<Item = String> {
+    LANGS.iter().flat_map(|l| ["before", "after"].map(|k| format!("{k}-{l}")))
 }
 
 fn file(lang: &str, index: usize) -> String {
-    format!("{}-{:03}.wav", if lang == "he" { "he" } else { "en" }, index + 1)
+    format!("{}-{:03}.wav", known(lang), index + 1)
 }
 
 /// Mono PCM16 with its rate, as this app writes it.
@@ -110,7 +123,8 @@ pub struct State {
     pub texts: Vec<String>,
     /// Seconds of each recorded sentence in this language, 0 when it is missing.
     pub lines: Vec<f32>,
-    /// Seconds in both languages.
+    pub langs: [&'static str; 7],
+    /// Seconds in all languages.
     pub total: f32,
     pub enough: f32,
     pub trained: bool,
@@ -129,13 +143,13 @@ pub fn state(lang: &str) -> State {
 fn state_in(folder: &Path, lang: &str) -> State {
     let times = |lang: &str| (0..reading(lang).len()).map(|i| seconds(&folder.join(file(lang, i))).unwrap_or(0.0)).collect::<Vec<_>>();
     let lines = times(lang);
-    let other: f32 = times(if lang == "he" { "en" } else { "he" }).iter().sum();
+    let total = LANGS.iter().flat_map(|l| times(l)).sum();
     State {
-        texts: reading(lang), total: lines.iter().sum::<f32>() + other, lines, enough: ENOUGH,
+        texts: reading(lang), langs: LANGS, total, lines, enough: ENOUGH,
         trained: adapter_in(folder).is_some(),
         paused: folder.join("state.pt").exists(),
         result: std::fs::read_to_string(folder.join("result.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null),
-        samples: ["before-en", "after-en", "before-he", "after-he"].iter().filter(|n| folder.join(format!("{n}.wav")).exists()).map(|n| n.to_string()).collect(),
+        samples: samples().filter(|n| folder.join(format!("{n}.wav")).exists()).collect(),
         folder: folder.into(),
     }
 }
@@ -154,7 +168,7 @@ fn adapter_in(folder: &Path) -> Option<(PathBuf, PathBuf)> {
 pub fn listen(name: &str, lang: &str) -> Result<Vec<u8>> {
     let name = match name.strip_prefix("line-").and_then(|n| n.parse().ok()) {
         Some(index) => file(lang, index),
-        None if ["before-en", "after-en", "before-he", "after-he"].contains(&name) => format!("{name}.wav"),
+        None if samples().any(|s| s == name) => format!("{name}.wav"),
         None => bail!("no such recording"),
     };
     std::fs::read(folder().join(name)).map_err(|e| anyhow!("voice_gone: {e}"))
@@ -170,7 +184,7 @@ pub fn train(root: &Path, progress: &dyn Fn(Value), stop: &AtomicBool) -> Result
     let folder = folder();
     let mut lines = vec![];
     let mut total = 0.0;
-    for lang in ["he", "en"] {
+    for lang in LANGS {
         for (i, text) in reading(lang).iter().enumerate() {
             if let Some(s) = seconds(&folder.join(file(lang, i))) {
                 total += s;
@@ -222,7 +236,7 @@ fn import_to(folder: &Path, from: &Path) -> Result<()> {
     std::fs::create_dir_all(&fresh)?;
     let read = tar(&["-xf".as_ref(), from.as_ref(), "-C".as_ref(), fresh.as_ref()]);
     let known = |name: &str| ["lines.json", "result.json", "adapter.safetensors", "reference.wav"].contains(&name)
-        || (name.ends_with(".wav") && ["he-", "en-", "before-", "after-"].iter().any(|p| name.starts_with(p)));
+        || (name.ends_with(".wav") && ["before", "after"].iter().chain(&LANGS).any(|p| name.starts_with(&format!("{p}-"))));
     let good = read.is_ok() && std::fs::read_dir(&fresh)?.flatten().all(|f| f.path().is_file() && known(&f.file_name().to_string_lossy()))
         && std::fs::read_dir(&fresh)?.next().is_some();
     if !good {
@@ -305,8 +319,12 @@ mod tests {
     }
 
     #[test]
-    fn both_languages_have_enough_to_read() {
-        for lang in ["he", "en"] { assert_eq!(reading(lang).len(), 60); }
+    fn every_language_has_enough_to_read() {
+        for lang in LANGS {
+            assert!(reading(lang).len() >= 40 && crate::lang::target_code("local", lang).is_some(), "{lang}");
+            assert!(reading(lang).iter().all(|l| (45..=110).contains(&l.chars().count())), "{lang}");
+        }
+        assert_eq!(file("../x", 0), "en-001.wav");
         assert_eq!(file("he", 0), "he-001.wav");
     }
 }

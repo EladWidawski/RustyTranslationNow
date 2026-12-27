@@ -17,7 +17,7 @@ macro_rules! langs { ($($c:literal $n:literal $e:literal $h:literal $f:literal)*
 
 langs! {
     "he" "עברית" "Hebrew" "עברית" "il"
-    "en" "English" "English" "אנגלית" "us"
+    "en" "English" "English" "אנגלית" "gb"
     "es" "Español" "Spanish" "ספרדית" "es"
     "fr" "Français" "French" "צרפתית" "fr"
     "de" "Deutsch" "German" "גרמנית" "de"

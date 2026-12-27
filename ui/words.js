@@ -6,15 +6,15 @@ const WORDS = {
   delay: ["התרגום מתחיל אחרי {} שנ׳", "Translation starts after {}s"], used: ["{} דק׳ היום", "{} min today"],
   check: ["בדיקת מחשב", "Computer check"], settings: ["הגדרות", "Settings"], back: ["חזרה", "Back"],
   me: ["אני מדבר", "I speak"], them: ["שומעים אותי", "They hear"], friends: ["מה אומרים לי", "What they tell me"],
-  hint_me: ["לחץ התחל ודבר. המילים שלך יופיעו כאן.", "Press Start and talk. Your words appear here."],
-  hint_them: ["בדיסקורד בחר \u2068{}\u2069 כהתקן קלט, וישמעו שם את התרגום.", "In Discord choose {} as the input device, and they hear the translation there."],
+  
+  
   go: ["התחל", "Start"], halt: ["עצור", "Stop"], swap: ["החלפה בין השפות", "Swap languages"],
   mode0: ["תרגום", "Translate"], mode1: ["הקול שלי", "My voice"], mode2: ["השתקה", "Mute"],
   t_monitor: ["לשמוע את עצמי", "Hear myself"], t_incoming: ["לתרגם אחרים", "Translate others"], t_overlay: ["כתוביות צפות", "Floating captions"],
   find: ["חיפוש שפה", "Find a language"], close: ["סגירה", "Close"], recent: ["אחרונות", "Recent"], all: ["כל השפות", "All languages"],
   no_lang: ["אין שפה כזו במנוע שבחרת. במנוע Gemini יש הכי הרבה שפות.", "The chosen engine does not have it. Gemini has the most languages."],
 
-  tab_engine: ["מנוע תרגום", "Engine"], tab_sound: ["קול", "Sound"], tab_keys: ["קיצורי מקלדת", "Hotkeys"], tab_view: ["תצוגה", "Appearance"], tab_more: ["פרופילים ותמלול", "Profiles and text"],
+  tab_engine: ["מנוע תרגום", "Engine"], tab_sound: ["קול", "Sound"], tab_keys: ["קיצורי מקלדת", "Hotkeys"], tab_more: ["פרופילים ותמלול", "Profiles and text"],
   engine_intro: ["מפתח API הוא לא מנוי ChatGPT או Gemini. פותחים אותו בנפרד באתר של השירות.", "An API key is not a ChatGPT or Gemini subscription. You create it separately on the provider's site."],
   gemini: ["Google Gemini", "Google Gemini"], gemini_tag: ["חינם", "Free"],
   gemini_about: ["הכי הרבה שפות, וקול דומה לשלך. במסלול החינמי גוגל משתמשת בקול לשיפור המוצרים שלה, ויש מכסה.", "The most languages, and a voice close to yours. On the free tier Google uses your audio to improve its products, and there is a quota."],
@@ -148,6 +148,18 @@ const WORDS = {
   marks_note: ["חסר הרכיב שמוסיף ניקוד. בלעדיו הקול מהמחשב טועה הרבה בעברית. הורדה חד-פעמית של 1.2GB, של דיקטה.", "The part that adds vowel marks is missing. Without it, the voice from this PC makes many mistakes in Hebrew. One download of 1.2 GB, made by Dicta."],
   marks_get: ["הורד ושפר את העברית", "Download and improve Hebrew"],
   marks_done: ["הניקוד מותקן. הקול ישתמש בו מההפעלה הבאה של התרגום.", "Vowel marks are installed. The voice uses them the next time you start translating."],
+  step1: ["לחץ התחל וחכה שיופיע \"פעיל\".", "Press Start and wait for \"On\"."],
+  step2: ["בדיסקורד, בחר {} כהתקן קלט, וכבה שם את סינון הרעשים.", "In Discord, choose {} as the input device and turn off its noise suppression."],
+  step3: ["דבר, ועצור לרגע בסוף כל משפט.", "Talk, and pause for a moment after each sentence."],
+  hint_them: ["כאן יופיע התרגום שאחרים שומעים.", "The translation that others hear appears here."],
+  q_engine: ["מתרגם", "Translator"],
+  tip_monitor: ["משמיע באוזניות שלך בדיוק מה שאחרים שומעים.", "Plays in your headphones exactly what others hear."],
+  tip_incoming: ["מציג תרגום של מה שאחרים אומרים.", "Shows a translation of what others say."],
+  tip_overlay: ["חלון כתוביות קטן מעל המשחק.", "A small caption window over the game."],
+  incoming_cloud: ["תרגום של אחרים עובד רק עם מנוע בענן, למשל Gemini.", "Translating others works only with a cloud engine, such as Gemini."],
+  monitor_on: ["מעכשיו תשמע באוזניות מה שאחרים שומעים.", "You now hear in your headphones what others hear."],
+  monitor_start: ["כדי לשמוע את עצמך, לחץ התחל ודבר.", "To hear yourself, press Start and talk."],
+  tab_general: ["תצוגה וקיצורים", "Display and hotkeys"],
   voice: ["הקול שלי", "My voice"], voice_note: ["הקלטה של 12 שניות גורמת לתרגום להישמע כמוך. היא נשמרת רק כאן. הקלט רק את עצמך.", "A 12 second recording makes the translation sound like you. It stays here. Record only yourself."], record: ["הקלט 12 שניות", "Record 12 seconds"], recording: ["מקליט, דבר ברצף…", "Recording, keep talking…"], voice_del: ["מחק הקלטה", "Delete recording"], voice_ok: ["ההקלטה נשמרה.", "The recording is saved."], quiet: ["כמעט לא נשמע קול. קרב את המיקרופון ונסה שוב.", "Almost no sound. Move closer and try again."],
   glossary: ["מילון אישי", "Personal dictionary"], glossary_note: ["שמות, כינויים ומונחים, שורה לכל מילה: מקור = תרגום", "Names, nicknames and terms, one per line: word = replacement"], save: ["שמור", "Save"], saved: ["נשמר.", "Saved."],
 
@@ -186,7 +198,7 @@ const WORDS = {
   e_limit: ["הגעת להגבלה היומית שקבעת.", "You reached the daily limit you set."], e_busy: ["רגע, פעולה אחרת עוד רצה.", "Another task is still running."], e_running: ["עצור קודם את התרגום.", "Stop translating first."], e_other: ["משהו השתבש.", "Something went wrong."], open_settings: ["לתיקון", "Fix"],
   cap_hint: ["כאן יופיעו הכתוביות. אפשר לגרור.", "Captions appear here. Drag to move."],
 };
-const UI_LANGS = [["he", "עברית", "il"], ["en", "English", "us"], ["de", "Deutsch", "de"], ["ja", "日本語", "jp"], ["pl", "Polski", "pl"], ["ru", "Русский", "ru"], ["uk", "Українська", "ua"]];
+const UI_LANGS = [["he", "עברית", "il"], ["en", "English", "gb"], ["de", "Deutsch", "de"], ["ja", "日本語", "jp"], ["pl", "Polski", "pl"], ["ru", "Русский", "ru"], ["uk", "Українська", "ua"]];
 /** One sentence in the language of the window. English stands in for anything missing. */
 function sentence(ui, key) {
   return MORE[ui]?.[key] ?? WORDS[key]?.[ui === "he" ? 0 : 1];

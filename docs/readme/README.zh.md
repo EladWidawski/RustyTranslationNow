@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-<img src="../../ui/flags/us.svg" width="18" alt=""> <a href="../../README.md">English</a> &nbsp;
+<img src="../../ui/flags/gb.svg" width="18" alt=""> <a href="../../README.md">English</a> &nbsp;
 <img src="../../ui/flags/il.svg" width="18" alt=""> <a href="README.he.md">עברית</a> &nbsp;
 <img src="../../ui/flags/cn.svg" width="18" alt=""> <b>中文</b> &nbsp;
 <img src="../../ui/flags/jp.svg" width="18" alt=""> <a href="README.ja.md">日本語</a> &nbsp;
@@ -44,7 +44,7 @@ flowchart LR
 - 👂 **听懂对方：** 把对方的话显示为你的语言的字幕（云端引擎）
 - 🔊 **声音清晰：** 内置降噪，并可监听自己的声音
 - 🗣️ **你的声音：** 本地引擎和 Palabra 支持声音克隆，也可选择内置的男声或女声
-- 🎓 **训练您的声音：** 朗读几分钟句子，本地语音就会在您的电脑上完成训练，支持备份和删除
+- 🎓 **训练您的声音：** 用七种语言之一朗读几分钟句子，本地语音就会在您的电脑上完成训练，支持备份和删除
 - 🔀 **混合模式：** 云端引擎翻译，由您的电脑发声，声音更个性化
 - 🎛️ **尽在掌控：** 付费引擎每日限额、配置档案和文字记录导出
 - 🪶 **轻量：** 翻译时关闭窗口可释放内存，程序仍留在托盘中

@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-<img src="../../ui/flags/us.svg" width="18" alt=""> <a href="../../README.md">English</a> &nbsp;
+<img src="../../ui/flags/gb.svg" width="18" alt=""> <a href="../../README.md">English</a> &nbsp;
 <img src="../../ui/flags/il.svg" width="18" alt=""> <a href="README.he.md">עברית</a> &nbsp;
 <img src="../../ui/flags/cn.svg" width="18" alt=""> <a href="README.zh.md">中文</a> &nbsp;
 <img src="../../ui/flags/jp.svg" width="18" alt=""> <b>日本語</b> &nbsp;
@@ -44,7 +44,7 @@ flowchart LR
 - 👂 **相手の話も理解：** 相手の発言をあなたの言語の字幕で表示（クラウドエンジン）
 - 🔊 **クリアな音声：** ノイズ除去を内蔵。自分の声の確認も可能
 - 🗣️ **あなたの声：** ローカルエンジンと Palabra で音声クローンに対応。内蔵の男性・女性の声も選べます
-- 🎓 **自分の声を学習：** 数分間文を読み上げると、ローカル音声があなたのPCで学習します。バックアップと削除にも対応
+- 🎓 **自分の声を学習：** 7言語のいずれかで数分間文を読み上げると、ローカル音声があなたのPCで学習します。バックアップと削除にも対応
 - 🔀 **組み合わせ：** 翻訳はクラウド、発声はあなたのPC。より自分らしい声に
 - 🎛️ **管理も安心：** 有料エンジンの1日の上限、プロファイル、文字起こしの書き出し
 - 🪶 **軽量：** 翻訳中にウィンドウを閉じるとメモリを解放し、アプリはトレイに残ります

@@ -433,19 +433,22 @@ impl Worker {
     fn on_mic(&mut self, frame: &[f32; FRAME]) {
         let level = dsp::db(frame);
         put(&self.shared.mic_level, level);
-        let mut sound = *frame;
+        let (mut sound, mut clean) = (*frame, *frame);
         let mut speech = level > self.s.gate_db;
         if self.s.denoise {
             let scaled = frame.map(|v| v * 32768.0);
             let likely = self.denoiser.process_frame(&mut sound, &scaled);
             sound.iter_mut().for_each(|v| *v /= 32768.0);
             speech &= likely > if self.gate.open { 0.3 } else { 0.6 };
+            clean = sound;
+            // Speech recognition hears worse through the filter. It only decides when someone speaks.
+            if self.s.engine == "local" { sound = *frame; }
         }
         let ptt = self.s.ptt.then(|| self.shared.ptt.load(Relaxed));
         let opened = self.gate.update(speech, ptt);
         let mode = self.shared.mode.load(Relaxed);
         if mode == PASS || (mode == TRANSLATE && self.s.original_mix > 0.0) {
-            self.original.push(if self.gate.open { &sound } else { &[0.0; FRAME] });
+            self.original.push(if self.gate.open { &clean } else { &[0.0; FRAME] });
         }
         if mode == TRANSLATE {
             if opened {
@@ -459,8 +462,8 @@ impl Worker {
     }
 
     fn on_friends(&mut self, mut frame: [f32; FRAME]) {
-        if self.s.monitor && self.voice.seconds() > 0.0 {
-            frame = [0.0; FRAME]; // our own translation in the headphones is not a friend
+        if self.s.monitor && self.voice.seconds() + self.original.seconds() > 0.0 {
+            frame = [0.0; FRAME]; // our own sound in the headphones is not a friend
         }
         if let Some((_, feeder, gate)) = &mut self.friends {
             let opened = gate.update(dsp::db(&frame) > -55.0, None);
@@ -498,17 +501,19 @@ impl Worker {
             let mix = if mode == PASS { 1.0 } else { self.s.original_mix };
             let mut out = [0f32; FRAME];
             for i in 0..FRAME {
-                out[i] = soft((voice[i] + original[i] * mix) * self.s.output_volume);
+                voice[i] += original[i] * mix;
+                out[i] = soft(voice[i] * self.s.output_volume);
             }
             put(&self.shared.out_level, dsp::db(&out));
             buffer.clear();
             d.out_rate.process(&out, &mut buffer);
             d.out.write(&buffer);
+            // The user hears what the others hear, in every mode.
             if let Some((monitor, rate)) = &mut d.monitor {
                 voice.iter_mut().for_each(|v| *v = soft(*v * self.s.monitor_volume));
                 buffer.clear();
                 rate.process(&voice, &mut buffer);
-                monitor.write(&buffer);
+                monitor.follow(&buffer);
             }
         }
         put(&self.shared.behind, self.voice.seconds());

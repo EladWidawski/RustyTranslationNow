@@ -79,10 +79,10 @@ async function copy(text) {
 // ---- conversation ---------------------------------------------------------------------
 const boxes = { source: "#said", target: "#heard", incoming: "#friends .speech" };
 function hints() {
-  for (const [kind, key] of [["source", "hint_me"], ["target", "hint_them"]]) {
-    const box = $(boxes[kind]);
-    if (!box.children.length || $(".hint", box)) box.replaceChildren(el("p", { class: "hint" }, t(key, devs.virtual_mic?.replace(/ \(.*/, "") ?? "CABLE Output")));
-  }
+  const empty = kind => { const box = $(boxes[kind]); return (!box.children.length || $(".hint", box)) && box; };
+  const mic = devs.virtual_mic?.replace(/ \(.*/, "") ?? "CABLE Output";
+  empty("source")?.replaceChildren?.(el("ol", { class: "hint" }, ...["step1", "step2", "step3"].map(k => el("li", {}, t(k, mic)))));
+  empty("target")?.replaceChildren?.(el("p", { class: "hint" }, t("hint_them")));
 }
 function showLine(line) {
   const box = $(boxes[line.kind]);
@@ -98,7 +98,13 @@ function showLine(line) {
   if (follow) box.scrollTop = box.scrollHeight;
 }
 
+let delay = null; // which text, and seconds
+function drawDelay() {
+  $("#latency").textContent = delay ? t(delay[0], delay[1].toFixed(1)) : "";
+  $("#latency").title = delay?.[0] === "delay_end" ? stepsText() : "";
+}
 function drawTalk() {
+  drawDelay();
   const word = status === "connecting" && S.engine === "local" ? "loading" : status;
   $("#state span").textContent = t(word);
   $("#state").dataset.s = status === "ready" ? "ready" : status === "stopped" ? "off" : "busy";
@@ -120,11 +126,22 @@ function drawTalk() {
   $("#modes").replaceChildren(...[0, 1, 2].map(m => el("button", { role: "radio", "aria-checked": String(A.mode === m),
     onclick: () => invoke("set_mode", { mode: m }) }, t("mode" + m))));
   $("#toggles").replaceChildren(...["monitor", "incoming", "overlay"].map(k => el("button", {
-    "aria-pressed": String(S[k]), disabled: k === "incoming" && S.engine === "local",
-    onclick: () => attempt(() => change({ [k]: !S[k] })) }, t("t_" + k))));
+    "aria-pressed": String(S[k] && !blocked(k)), class: blocked(k) ? "blocked" : null, title: t("tip_" + k),
+    onclick: () => attempt(() => toggle(k)) }, t("t_" + k))));
+  const label = (key, control) => el("label", {}, el("span", {}, t(key)), control);
+  $("#quick").replaceChildren(
+    label("q_engine", select(["gemini", "openai", "palabra", "local"].map(e => [e, t(e)]), S.engine, v => attempt(() => change({ engine: v })))),
+    S.engine === "local" || S.own_speaker ? label("speaker", select(voices().map(v => [v, voiceName(v)]), speaker(), v => attempt(() => setVoice(v)))) : "");
   hints();
 }
 
+// Captions for others need a cloud engine: the local one is busy with the user's own voice.
+const blocked = k => k === "incoming" && S.engine === "local";
+async function toggle(k) {
+  if (blocked(k)) return toast(t("incoming_cloud"), { text: t("open_settings"), go: () => openSettings("engine") });
+  await change({ [k]: !S[k] });
+  if (k === "monitor" && S.monitor) running ? toast(t("monitor_on")) : toast(t("monitor_start"), { text: t("go"), go: startStop });
+}
 async function startStop() {
   $("#go").disabled = true;
   await attempt(() => invoke(running ? "stop" : "start"));
@@ -295,7 +312,7 @@ function localBox() {
     done && !A.marks && !install && el("div", {}, note(t("marks_note")), button(t("marks_get"), () => run("install_marks"), true)));
 }
 
-const TABS = ["engine", "sound", "voice", "keys", "view", "more", "check"];
+const TABS = ["engine", "sound", "voice", "general", "more", "check"];
 const PANELS = {
   engine() {
     const boxes = ["gemini", "openai", "palabra", "local"].map(name => {
@@ -342,8 +359,11 @@ const PANELS = {
       section(null, field(t("out_vol"), slider("output_volume", 0, 200, percent, 100)), field(t("mon_vol"), slider("monitor_volume", 0, 150, percent, 100)),
         field(t("orig"), slider("original_mix", 0, 60, percent, 100)))];
   },
+  general() {
+    return [...this.view(), ...this.keys()];
+  },
   keys() {
-    return [section(null, note(t("keys_note")), tick(t("ptt_on"), "ptt"),
+    return [section(t("tab_keys"), note(t("keys_note")), tick(t("ptt_on"), "ptt"),
       ...["ptt", "translate", "mute", "overlay"].map(k => el("div", { class: "row" }, el("span", {}, t("k_" + k)),
         el("div", {}, el("button", { class: "do", onclick: e => record(k, e.currentTarget) }, el("kbd", {}, keyName(S.hotkeys[k])))))))];
   },
@@ -438,16 +458,18 @@ async function hearVoice() {
   playing = sound;
   drawSettings();
 }
+const voices = () => ["man", "woman", ...(S.voice_sample ? ["mine"] : []), ...(A.trained ? ["trained"] : [])];
+const voiceName = v => t(v === "mine" ? "voice" : v === "trained" ? "vt_voice" : v);
+async function setVoice(voice) {
+  if (voice === "mine" && !S.voice_sample) return toast(t("voice_first"));
+  playing?.pause(); playing = null;
+  await change(voice === "mine" || voice === "trained" ? { local_voice: voice } : { local_voice: voice, spare_voice: voice });
+}
 function voiceBox() {
   const now = speaker();
-  const choose = voice => async () => {
-    if (voice === "mine" && !S.voice_sample) return toast(t("voice_first"));
-    playing?.pause(); playing = null;
-    await change(voice === "mine" || voice === "trained" ? { local_voice: voice } : { local_voice: voice, spare_voice: voice });
-  };
   return section(t("speaker"),
     el("div", { class: "uis", role: "radiogroup", "aria-label": t("speaker") }, ...["man", "woman", "mine", ...(A.trained ? ["trained"] : [])].map(v =>
-      el("button", { role: "radio", "aria-checked": String(now === v), onclick: pressed(choose(v)) }, t(v === "mine" ? "voice" : v === "trained" ? "vt_voice" : v)))),
+      el("button", { role: "radio", "aria-checked": String(now === v), onclick: pressed(() => setVoice(v)) }, voiceName(v)))),
     el("div", { class: "line", style: "margin:10px 0" }, button(t(playing ? "hear_stop" : "hear"), hearVoice, false, recording)),
     note(t("spare_note", t(S.spare_voice))), note(t("voice_note")),
     el("div", { class: "line" }, button(t(recording ? "recording" : "record"), recordVoice, false, recording),
@@ -537,18 +559,18 @@ const ON = {
     if (s === "device_back") s = "ready";
     status = s;
     running = s !== "stopped";
-    if (!running) { $("#latency").textContent = ""; $("#latency").title = ""; }
+    if (!running) delay = null;
     drawTalk();
   },
   settings(s) { S = s; if (!$("#panel").contains(document.activeElement)) draw(); else drawTalk(); },
   keys(k) { A.keys = k; },
   mode(m) { A.mode = m; drawTalk(); },
   line: showLine,
-  latency(v) { $("#latency").textContent = t("delay", v.toFixed(1)); },
+  latency(v) { delay = ["delay", v]; drawDelay(); },
   steps(s) {
     steps = s;
-    $("#latency").textContent = t("delay_end", s[4].toFixed(1));
-    $("#latency").title = stepsText();
+    delay = ["delay_end", s[4]];
+    drawDelay();
     if (tab === "engine" && !$("#panel").contains(document.activeElement)) drawSettings();
   },
   notice(code) { toast(t("e_" + code)); },

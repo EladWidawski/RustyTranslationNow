@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-<img src="../../ui/flags/us.svg" width="18" alt=""> <a href="../../README.md">English</a> &nbsp;
+<img src="../../ui/flags/gb.svg" width="18" alt=""> <a href="../../README.md">English</a> &nbsp;
 <img src="../../ui/flags/il.svg" width="18" alt=""> <a href="README.he.md">עברית</a> &nbsp;
 <img src="../../ui/flags/cn.svg" width="18" alt=""> <a href="README.zh.md">中文</a> &nbsp;
 <img src="../../ui/flags/jp.svg" width="18" alt=""> <a href="README.ja.md">日本語</a> &nbsp;
@@ -44,7 +44,7 @@ flowchart LR
 - 👂 **Andere verstehen:** Untertitel zu dem, was sie sagen, in deiner Sprache (Cloud-Engines)
 - 🔊 **Klarer Klang:** integrierte Rauschunterdrückung und die Option, dich selbst zu hören
 - 🗣️ **Deine Stimme:** Stimmklonen mit der lokalen Engine und Palabra; oder eine eingebaute Männer- oder Frauenstimme
-- 🎓 **Eigene Stimme trainieren:** Lies ein paar Minuten Sätze vor, und die lokale Stimme wird auf deinem PC trainiert. Mit Sicherung und Löschen
+- 🎓 **Eigene Stimme trainieren:** Lies ein paar Minuten Sätze in einer von sieben Sprachen vor, und die lokale Stimme wird auf deinem PC trainiert. Mit Sicherung und Löschen
 - 🔀 **Gemischt:** Eine Cloud-Engine übersetzt und dein PC spricht, mit persönlicherer Stimme
 - 🎛️ **Alles im Griff:** Tageslimit für kostenpflichtige Engines, Profile und Export von Transkripten
 - 🪶 **Schlank:** Wird das Fenster beim Übersetzen geschlossen, wird Speicher frei, und die App bleibt im Infobereich

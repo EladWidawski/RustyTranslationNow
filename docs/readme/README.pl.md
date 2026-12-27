@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-<img src="../../ui/flags/us.svg" width="18" alt=""> <a href="../../README.md">English</a> &nbsp;
+<img src="../../ui/flags/gb.svg" width="18" alt=""> <a href="../../README.md">English</a> &nbsp;
 <img src="../../ui/flags/il.svg" width="18" alt=""> <a href="README.he.md">עברית</a> &nbsp;
 <img src="../../ui/flags/cn.svg" width="18" alt=""> <a href="README.zh.md">中文</a> &nbsp;
 <img src="../../ui/flags/jp.svg" width="18" alt=""> <a href="README.ja.md">日本語</a> &nbsp;
@@ -44,7 +44,7 @@ flowchart LR
 - 👂 **Zrozum innych:** napisy do ich wypowiedzi w Twoim języku (silniki w chmurze)
 - 🔊 **Czysty dźwięk:** wbudowana redukcja szumów i możliwość słyszenia siebie
 - 🗣️ **Twój głos:** klonowanie głosu w silniku lokalnym i Palabra; albo wbudowany głos męski lub kobiecy
-- 🎓 **Trening twojego głosu:** przez kilka minut czytasz zdania, a lokalny głos trenuje się na twoim komputerze. Z kopią i usuwaniem
+- 🎓 **Trening twojego głosu:** przez kilka minut czytasz zdania w jednym z siedmiu języków, a lokalny głos trenuje się na twoim komputerze. Z kopią i usuwaniem
 - 🔀 **Połączenie:** silnik w chmurze tłumaczy, a mówi twój komputer, bardziej osobistym głosem
 - 🎛️ **Kontrola:** dzienny limit dla płatnych silników, profile i eksport transkrypcji
 - 🪶 **Lekkość:** zamknięcie okna podczas tłumaczenia zwalnia pamięć, a aplikacja zostaje w zasobniku

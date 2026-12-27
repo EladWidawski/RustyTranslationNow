@@ -22,13 +22,20 @@ from pathlib import Path
 
 import numpy as np
 
-from worker import SR, Voice, adapter_places, adapt, hebrew_marks, speech_share
+from worker import OWN_VOICE, SR, Voice, adapter_places, adapt, hebrew_marks, speech_share
 
 RANK, SCALE = 16, 2.0
 RATE = 1e-4
 NEEDS = 6.0  # GB of free graphics memory
 SAMPLES = {"en": "Hello everyone, this is how my translated voice sounds. Shall we start with the first question?",
-           "he": "שלום לכולם, ככה נשמע הקול שלי אחרי התרגום. נתחיל עם השאלה הראשונה?"}
+           "he": "שלום לכולם, ככה נשמע הקול שלי אחרי התרגום. נתחיל עם השאלה הראשונה?",
+           "de": "Hallo zusammen, so klingt meine übersetzte Stimme. Wollen wir mit der ersten Frage anfangen?",
+           "ru": "Всем привет, так звучит мой голос после перевода. Начнём с первого вопроса?",
+           "ar": "مرحبا بالجميع، هكذا يبدو صوتي بعد الترجمة. هل نبدأ بالسؤال الأول؟",
+           "es": "Hola a todos, así suena mi voz traducida. ¿Empezamos con la primera pregunta?",
+           "fr": "Bonjour à tous, voici ma voix après la traduction. On commence par la première question ?"}
+STRENGTHS = [1.0, 0.6, 0.3, 0.15]  # how much of the training to use, tried in this order
+HURRY = 1.12  # the trained voice may speak this much faster than the untrained one, not more
 
 
 class Stopped(Exception):
@@ -138,19 +145,52 @@ class Trainer:
         # The same sentences before and after, with the same chance.
         voice = Voice(tts)
         voice.use_voice(reference)
-        clips = {"before": self.sample(voice, lines, "before")}
+        voice.guidance = OWN_VOICE
+        clips, calm = {"before": self.sample(voice, lines, "before")}, self.lengths(voice)
         data = self.prepare(tts, lines, reference)
         # Work that began on Hebrew without vowel marks does not continue with them.
         mark = hashlib.sha256(json.dumps([lines, RANK, RATE, hebrew_marks("שלום")]).encode()).hexdigest()
         best = self.train(tts, data, mark)
         self.phase("compare")
-        adapt(tts.t3.tfmr, self.folder / "adapter.safetensors")
+        # Training also learns the reader's haste. The most of it that can still be followed is used.
+        used = 0.0
+        for strength in STRENGTHS:
+            adapt(tts.t3.tfmr, self.folder / "adapter.safetensors", strength - used)
+            used = strength
+            hurry = float(np.median(calm / self.lengths(voice)))
+            self.emit({"t": "strength", "used": used, "hurry": round(hurry, 2)})
+            if hurry <= HURRY:
+                break
+        self.keep_strength(used)
         clips["after"] = self.sample(voice, lines, "after")
         closeness = {name: self.closeness(tts, lines, clips[name]) for name in clips}
-        result = {"lines": len(lines), "loss_before": round(best["first"], 3), "loss_after": round(best["loss"], 3), **closeness}
+        result = {"lines": len(lines), "loss_before": round(best["first"], 3), "loss_after": round(best["loss"], 3), "strength": used, **closeness}
         (self.folder / "result.json").write_text(json.dumps(result), "utf-8")
         (self.folder / "state.pt").unlink(missing_ok=True)
         self.emit({"t": "done", **result})
+
+    def lengths(self, voice) -> np.ndarray:
+        """How long a few sentences take in the languages that others will hear."""
+        import librosa
+        import torch
+
+        out = []
+        for i, language in enumerate(("en", "de", "es", "fr", "ru")):
+            self.go_on()
+            torch.manual_seed(i)
+            sound = np.concatenate(list(voice.stream(SAMPLES[language], language)))
+            out.append(max(1, len(librosa.effects.trim(sound, top_db=35)[0])))
+        return np.array(out, float)
+
+    def keep_strength(self, strength: float) -> None:
+        from safetensors import safe_open
+        from safetensors.torch import save_file
+
+        path, part = self.folder / "adapter.safetensors", self.folder / "adapter.part"
+        with safe_open(str(path), framework="pt") as file:
+            about, tensors = file.metadata(), {k: file.get_tensor(k).clone() for k in file.keys()}
+        save_file(tensors, str(part), metadata={**about, "strength": str(strength)})
+        os.replace(part, path)
 
     def sample(self, voice, lines, name) -> list:
         """Saves what the user compares, and returns more sentences for the measurement."""
@@ -158,9 +198,9 @@ class Trainer:
         import soundfile
         import torch
 
-        for language in ("en", "he"):
+        for language in SAMPLES:
             self.go_on()
-            if language == "he" and not any(x["language"] == "he" for x in lines):
+            if language != "en" and not any(x["language"] == language for x in lines):
                 continue
             torch.manual_seed(11)
             sound = np.concatenate(list(voice.stream(SAMPLES[language], language)))

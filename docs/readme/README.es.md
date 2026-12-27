@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-<img src="../../ui/flags/us.svg" width="18" alt=""> <a href="../../README.md">English</a> &nbsp;
+<img src="../../ui/flags/gb.svg" width="18" alt=""> <a href="../../README.md">English</a> &nbsp;
 <img src="../../ui/flags/il.svg" width="18" alt=""> <a href="README.he.md">עברית</a> &nbsp;
 <img src="../../ui/flags/cn.svg" width="18" alt=""> <a href="README.zh.md">中文</a> &nbsp;
 <img src="../../ui/flags/jp.svg" width="18" alt=""> <a href="README.ja.md">日本語</a> &nbsp;
@@ -44,7 +44,7 @@ flowchart LR
 - 👂 **Entiende a los demás:** subtítulos de lo que dicen, en tu idioma (motores en la nube)
 - 🔊 **Sonido limpio:** reducción de ruido integrada y opción de oírte
 - 🗣️ **Tu voz:** clonación de voz con el motor local y Palabra; o una voz integrada de hombre o de mujer
-- 🎓 **Entrena tu voz:** lee frases en voz alta unos minutos y la voz local se entrena en tu ordenador. Incluye copia de seguridad y borrado
+- 🎓 **Entrena tu voz:** lee frases en voz alta unos minutos, en uno de siete idiomas, y la voz local se entrena en tu ordenador. Incluye copia de seguridad y borrado
 - 🔀 **Mixto:** un motor en la nube traduce y tu ordenador habla, con una voz más personal
 - 🎛️ **Bajo control:** límite diario para motores de pago, perfiles y exportación de transcripciones
 - 🪶 **Ligera:** al cerrar la ventana mientras traduce se libera memoria, y la app sigue en la bandeja

@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-<img src="../../ui/flags/us.svg" width="18" alt=""> <a href="../../README.md">English</a> &nbsp;
+<img src="../../ui/flags/gb.svg" width="18" alt=""> <a href="../../README.md">English</a> &nbsp;
 <img src="../../ui/flags/il.svg" width="18" alt=""> <a href="README.he.md">עברית</a> &nbsp;
 <img src="../../ui/flags/cn.svg" width="18" alt=""> <a href="README.zh.md">中文</a> &nbsp;
 <img src="../../ui/flags/jp.svg" width="18" alt=""> <a href="README.ja.md">日本語</a> &nbsp;
@@ -44,7 +44,7 @@ flowchart LR
 - 👂 **Comprendre les autres :** sous-titres de ce qu'ils disent, dans votre langue (moteurs cloud)
 - 🔊 **Son clair :** réduction du bruit intégrée et possibilité de vous entendre
 - 🗣️ **Votre voix :** clonage vocal avec le moteur local et Palabra ; ou une voix intégrée d'homme ou de femme
-- 🎓 **Entraînez votre voix :** lisez des phrases à voix haute pendant quelques minutes, et la voix locale s'entraîne sur votre PC. Sauvegarde et suppression incluses
+- 🎓 **Entraînez votre voix :** lisez des phrases à voix haute pendant quelques minutes, dans une des sept langues proposées, et la voix locale s'entraîne sur votre PC. Sauvegarde et suppression incluses
 - 🔀 **Mixte :** un moteur cloud traduit et votre PC parle, avec une voix plus personnelle
 - 🎛️ **Sous contrôle :** limite quotidienne pour les moteurs payants, profils et export des transcriptions
 - 🪶 **Légère :** fermer la fenêtre pendant la traduction libère de la mémoire, et l'application reste dans la zone de notification

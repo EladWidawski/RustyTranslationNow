@@ -42,6 +42,10 @@ FAST = {"silence": 0.3, "longest": 6.0, "beam": 1, "steps": 5, "first": 24, "nex
 ACCURATE = {"silence": 0.6, "longest": 12.0, "beam": 5, "steps": 8, "first": 32, "next": 32}
 
 
+# A recording of the user is often in another language than the translation. Then the usual 0.5 speaks too fast.
+OWN_VOICE = 0.35
+
+
 class Segmenter:
     """Cuts the stream into utterances. `find(audio)` returns [(start, end)] in samples."""
 
@@ -125,8 +129,17 @@ def adapter_places(transformer):
             yield f"{i}.{name}", getattr(layer.self_attn, name)
 
 
-def adapt(transformer, path) -> None:
-    """Adds what training learned to the weights. Speaking is as fast as before."""
+def strength_of(path) -> float:
+    """How much of the training to use. Training also learns how fast someone reads, and all of it can make the
+    voice too fast to follow, so the trainer measures that. Older trainings were not measured: a little of them."""
+    from safetensors import safe_open
+
+    with safe_open(str(path), framework="pt") as file:
+        return float(file.metadata().get("strength", 0.3))
+
+
+def adapt(transformer, path, strength: float) -> None:
+    """Adds what training learned to the weights. Speaking takes as long as before."""
     import torch
     from safetensors import safe_open
 
@@ -134,7 +147,7 @@ def adapt(transformer, path) -> None:
         scale = float(file.metadata()["scale"])
         for name, layer in adapter_places(transformer):
             a, b = (file.get_tensor(f"{name}.{x}").to(layer.weight) for x in "ab")
-            layer.weight += b @ a * scale
+            layer.weight += b @ a * scale * strength
 
 
 class VowelMarks:
@@ -203,6 +216,7 @@ class Voice:
         library.add_hebrew_diacritics = hebrew_marks
         self.torch, self.tts, self.steps, self.sr = torch, tts, steps, int(tts.sr)
         self.first, self.next = first, next
+        self.guidance = 0.5  # how closely the text is followed; less is slower and calmer
         flow = tts.s3gen.flow.decoder
         noise = torch.randn(1, 80, 6000, device=tts.device)
 
@@ -266,7 +280,7 @@ class Voice:
         ids = F.pad(F.pad(torch.cat([ids, ids]), (1, 0), value=t3.hp.start_text_token), (0, 1), value=t3.hp.stop_text_token)
         start = t3.hp.start_speech_token
         embeds, before = t3.prepare_input_embeds(t3_cond=self.tts.conds.t3, text_tokens=ids,
-                                                 speech_tokens=start * torch.ones_like(ids[:, :1]), cfg_weight=0.5)
+                                                 speech_tokens=start * torch.ones_like(ids[:, :1]), cfg_weight=self.guidance)
         hooks = [dict(layer.self_attn._forward_hooks) for layer in t3.tfmr.layers]
         try:
             watcher = AlignmentStreamAnalyzer(t3.tfmr, None, text_tokens_slice=(before, before + ids.size(-1)),
@@ -291,7 +305,7 @@ class Voice:
                             output_hidden_states=True, return_dict=True)
                 past = out.past_key_values
                 with_text, without = out.logits[0:1, -1], out.logits[1:2, -1]
-                logits = watcher.step(with_text + 0.5 * (with_text - without), next_token=last)
+                logits = watcher.step(with_text + self.guidance * (with_text - without), next_token=last)
                 logits = likely(made, fresh(made, logits) / 0.8)
                 token = torch.multinomial(torch.softmax(logits.float(), dim=-1), num_samples=1)
                 last = int(token)
@@ -363,9 +377,11 @@ class Models:
         self.voice = Voice(ChatterboxMultilingualTTS.from_pretrained(device="cuda"),
                            preset["steps"], preset["first"], preset["next"])
         if trained:  # what was learned, and the clip that belongs to it
-            adapt(self.voice.tts.t3.tfmr, trained[0])
+            adapt(self.voice.tts.t3.tfmr, trained[0], strength_of(trained[0]))
             voice = trained[1]
         mine = bool(voice) and self.imitate(voice)
+        if mine:
+            self.voice.guidance = OWN_VOICE
         self.notice = "voice_silent" if voice and not mine else ""
         if spare and not mine and not self.imitate(spare):
             raise RuntimeError("the built-in voice could not be read")
@@ -400,9 +416,12 @@ class Models:
             traceback.print_exc()
             return False
 
+    hotwords = None  # names and terms of the user
+
     def listen(self, audio: np.ndarray) -> str:
+        rest = np.zeros(SR // 2, np.float32)  # words at the very edge are often misheard
         segments, _ = self.whisper.transcribe(
-            audio, language=self.language, beam_size=self.beam, condition_on_previous_text=False,
+            np.concatenate([rest, audio, rest]), hotwords=self.hotwords, language=self.language, beam_size=self.beam, condition_on_previous_text=False,
             without_timestamps=True)
         return " ".join(s.text.strip() for s in segments
                         if s.no_speech_prob < 0.7 and s.avg_logprob > -1.2).strip()
@@ -418,6 +437,7 @@ def serve(lines, emit, make_models=Models, translator=translate) -> None:
     preset = FAST if config.get("fast", True) else ACCURATE
     only_voice = bool(config.get("say"))
     models = make_models(config["source"], config.get("voice", ""), config.get("spare", ""), preset, only_voice, config.get("trained"))
+    models.hotwords = ", ".join(config.get("glossary", {})) or None
     if getattr(models, "notice", ""):
         emit({"t": "notice", "text": models.notice})
     if config["target"] == "he":

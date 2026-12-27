@@ -144,9 +144,10 @@ impl Player {
         self.data.len() as f32 / RATE as f32
     }
 
-    /// 1.0 when up to date, rising to 1.3 when three seconds behind.
+    /// Being understood comes first. A sentence arrives faster than it is spoken, so a few waiting seconds
+    /// are normal: only a real delay, more than 6 seconds, is made up for, and never by more than a tenth.
     fn speed(&self) -> f32 {
-        (1.0 + (self.seconds() - 0.6) * 0.125).clamp(1.0, 1.3)
+        (1.0 + (self.seconds() - 6.0) * 0.05).clamp(1.0, 1.1)
     }
 
     /// Adds 10 ms to `out`.
@@ -181,9 +182,9 @@ impl Player {
         }
     }
 
-    /// While behind, no pause is longer than 80 ms.
+    /// While behind, no pause is longer than 250 ms.
     fn trim_pause(&mut self) {
-        while self.quiet >= RATE * 8 / 100 && self.data.len() > RATE / 2 {
+        while self.quiet >= RATE / 4 && self.data.len() > RATE * 6 {
             let head: Vec<f32> = self.data.iter().take(FRAME).copied().collect();
             if db(&head) >= -46.0 {
                 break;
@@ -299,12 +300,14 @@ mod tests {
     fn player_catches_up_without_changing_pitch_or_clicking() {
         let mut p = Player::new(60);
         p.push(&tone(RATE, 200.0, 5.0));
+        assert_eq!(p.speed(), 1.0); // a sentence that is still being spoken is no delay
+        p.push(&tone(RATE, 200.0, 7.0));
         let mut out = vec![];
         while p.seconds() > 0.0 {
             out.extend(play(&mut p, 1));
         }
         let seconds = out.len() as f32 / RATE as f32;
-        assert!((3.8..4.6).contains(&seconds), "{seconds}");
+        assert!((11.0..11.8).contains(&seconds), "{seconds}");
         let step = out.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
         assert!(step < 0.03, "click {step}");
         for part in out[..RATE * 3].chunks(RATE / 5) {
@@ -317,13 +320,13 @@ mod tests {
         let mut p = Player::new(60);
         p.push(&tone(RATE, 200.0, 0.3));
         p.push(&vec![0.0; RATE * 3]);
-        p.push(&tone(RATE, 200.0, 0.6));
+        p.push(&tone(RATE, 200.0, 7.0));
         let mut frames = 0;
         while p.seconds() > 0.0 {
             play(&mut p, 1);
             frames += 1;
         }
-        assert!(frames < 130, "{frames}");
+        assert!(frames < 800, "{frames}");
     }
 
     #[test]

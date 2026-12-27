@@ -201,6 +201,20 @@ impl Output {
         queued < (self.rate / 50).max(block + self.rate / 100).min(self.capacity * 3 / 4)
     }
 
+    /// For a device that does not set the pace: keeps a small reserve, because no two devices run equally fast.
+    /// Only silence is ever added or left out.
+    pub fn follow(&mut self, x: &[f32]) {
+        let queued = self.capacity - self.ring.slots();
+        let silent = x.iter().all(|v| v.abs() < 1e-3);
+        if queued == 0 {
+            let reserve = (self.rate / 25).max(self.block.load(Relaxed) * 2).min(self.capacity / 2);
+            self.write(&vec![0.0; reserve]);
+        } else if silent && queued > self.rate / 6 {
+            return;
+        }
+        self.write(x);
+    }
+
     pub fn write(&mut self, x: &[f32]) {
         for v in x {
             if self.ring.push(*v).is_err() {
