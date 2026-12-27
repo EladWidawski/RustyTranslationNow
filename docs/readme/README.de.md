@@ -43,6 +43,7 @@ flowchart LR
 - 💬 **Live-Untertitel**, auch schwebend über anderen Fenstern (Spiele im randlosen Modus)
 - 👂 **Andere verstehen:** Untertitel zu dem, was sie sagen, in deiner Sprache (Cloud-Engines)
 - 🔊 **Klarer Klang:** integrierte Rauschunterdrückung und die Option, dich selbst zu hören
+- 📇 **Hebräische Namen:** Über 12.000 Vor- und Nachnamen behalten mit der lokalen Engine ihre englische Schreibweise: מעיין wird zu Maayan, nicht zu „Quelle“
 - 🗣️ **Deine Stimme:** Stimmklonen mit der lokalen Engine und Palabra; oder eine eingebaute Männer- oder Frauenstimme
 - 🎓 **Eigene Stimme trainieren:** Lies ein paar Minuten Sätze in einer von sieben Sprachen vor, und die lokale Stimme wird auf deinem PC trainiert. Mit Sicherung und Löschen
 - 🔀 **Gemischt:** Eine Cloud-Engine übersetzt und dein PC spricht, mit persönlicherer Stimme

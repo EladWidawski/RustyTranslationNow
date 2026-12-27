@@ -43,6 +43,7 @@ flowchart LR
 - 💬 **Napisy na żywo**, także nad innymi oknami (gry w trybie bez ramki)
 - 👂 **Zrozum innych:** napisy do ich wypowiedzi w Twoim języku (silniki w chmurze)
 - 🔊 **Czysty dźwięk:** wbudowana redukcja szumów i możliwość słyszenia siebie
+- 📇 **Hebrajskie imiona:** ponad 12 000 imion i nazwisk zachowuje angielską pisownię w silniku lokalnym: מעיין to Maayan, a nie „źródło”
 - 🗣️ **Twój głos:** klonowanie głosu w silniku lokalnym i Palabra; albo wbudowany głos męski lub kobiecy
 - 🎓 **Trening twojego głosu:** przez kilka minut czytasz zdania w jednym z siedmiu języków, a lokalny głos trenuje się na twoim komputerze. Z kopią i usuwaniem
 - 🔀 **Połączenie:** silnik w chmurze tłumaczy, a mówi twój komputer, bardziej osobistym głosem

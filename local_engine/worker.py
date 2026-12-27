@@ -120,6 +120,108 @@ def apply_glossary(text: str, glossary: dict[str, str]) -> str:
     return pattern.sub(lambda m: lower.get(m.group(1).lower(), m.group(1)), text)
 
 
+class HebrewNames:
+    """Writes people's names in English letters before the translation, which then keeps them. Otherwise "Maayan" turned
+    into "spring", "Maya" or "student". Many Hebrew names are also ordinary words, so for these the language model is asked
+    what the word means in the sentence."""
+
+    BEFORE = ("ו", "ל", "ש", "ב", "מ", "כ", "ול", "וש", "וב", "ומ", "של")  # and, to, that, in, from, like
+    QUESTION = (
+        "In spoken Hebrew, many first names and surnames are also ordinary words. Decide if the word is a person's name in "
+        "the sentence. Answer person or thing.\n\n" + "".join(
+            f"Sentence: {sentence}\nWord: {word}\nAnswer: {answer}\n\n" for sentence, word, answer in (
+                ("דקל סיפר לי בדיחה.", "דקל", "person"), ("יש דקל גבוה בחצר.", "דקל", "thing"),
+                ("ורד, תסגרי את הדלת.", "ורד", "person"), ("קיבלתי ורד אדום.", "ורד", "thing"),
+                ("אני גפן ואני מתל אביב.", "גפן", "person"), ("נגה צור עובדת איתנו.", "צור", "person"),
+                ("ראיתי את ארז בחדר.", "ארז", "person"), ("ארז הוא סוג של עץ.", "ארז", "thing"))))
+    WORD = re.compile(r"[\u05d0-\u05ea]+(?:['\u05f3\"\u05f4][\u05d0-\u05ea]+)*['\u05f3]?")
+
+    def __init__(self, path: str, ask=None):
+        """Each line: the name, its English spelling as a first name and as a surname, whether it is clear ("="), has to be
+        asked about ("?"), is so common a word that it is asked about only next to a surname or a comma ("!"), or counts
+        only after a first name ("+"), and the letters that make another word before it."""
+        self.ask, self.names, self.longest = ask or self.ask_model, {}, 1
+        with open(path, encoding="utf-8") as lines:
+            for line in lines:
+                name, first, last, kind, never = line.rstrip("\n").split("\t")
+                self.names[name] = first, last, kind, never.split()
+                self.longest = max(self.longest, name.count(" ") + 1)
+
+    def ask_model(self, sentence: str, word: str) -> bool:
+        return chat(f"{self.QUESTION}Sentence: {sentence}\nWord: {word}\nAnswer:", 4).lower().startswith("person")
+
+    def likely(self, text: str, words, i: int) -> bool:
+        """Next to it is a surname, or a comma as when someone is called, or "my name is"."""
+        follows = self.names.get(words[i + 1].group()) if i + 1 < len(words) else None
+        return bool(text[words[i].end():words[i].end() + 1] == "," or follows and follows[1] and follows[2] in "=?"
+                    or re.search(r"(קוראים ל\S+|שמי|שמו|שמה|השם שלי|השם שלו|השם שלה|בשם)( הוא| היא)? $", text[:words[i].start()]))
+
+    def candidates(self, word: str):
+        """The word as it is, then without the small words that Hebrew writes together with it."""
+        yield "", word
+        for before in self.BEFORE:
+            if word.startswith(before) and len(word) > len(before) + 1:
+                yield before, word[len(before):]
+
+    def __call__(self, text: str) -> str:
+        words = list(self.WORD.finditer(text))
+        out, at, i, after_first, asked = [], 0, 0, False, 0
+        while i < len(words):
+            found = None
+            for size in range(min(self.longest, len(words) - i), 0, -1):
+                part = words[i:i + size]
+                if any(text[a.end():b.start()] not in (" ", "-") for a, b in zip(part, part[1:])):
+                    continue
+                whole = " ".join(w.group() for w in part).replace("\u05f3", "'")
+                for before, name in self.candidates(whole):
+                    entry = self.names.get(name)
+                    if not entry or before in entry[3]:
+                        continue
+                    first, last, kind, _ = entry
+                    joined = after_first and last and not before  # a surname right after a first name
+                    if kind == "+" and not joined:
+                        continue
+                    if kind == "!" and not joined and not self.likely(text, words, i):
+                        continue
+                    if name == "ברוך" and not joined and re.match(" (השם|הבא|הבאה|הוא)", text[words[i].end():]):
+                        continue  # "thank God", "welcome"
+                    if kind in "?!" and not joined:
+                        if asked == 4:
+                            continue
+                        asked += 1
+                        if not self.ask(text, name):
+                            continue
+                    found = size, before, (last if joined else first or last), bool(first) and not joined
+                    break
+                if found:
+                    break
+            if not found:
+                after_first, i = False, i + 1
+                continue
+            size, before, english, after_first = found
+            end = words[i + size - 1].end()
+            out += [text[at:words[i].start()], before + "-" if before else "", english]
+            at, i = end, i + size
+            after_first = after_first and i < len(words) and text[end:words[i].start()] == " "
+        return "".join(out) + text[at:]
+
+
+_names = None
+
+
+def hebrew_names(text: str) -> str:
+    """The text with its names in English letters, or as it is when the list is missing or fails."""
+    global _names
+    try:
+        if _names is None:
+            path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "names.tsv")
+            _names = HebrewNames(path) if os.path.exists(path) else False
+        return _names(text) if _names else text
+    except Exception:
+        traceback.print_exc()
+        return text
+
+
 def translate(text: str, source: str, target: str) -> str:
     if source == target:
         return text
@@ -130,8 +232,13 @@ def translate(text: str, source: str, target: str) -> str:
         f"{b} grammar, vocabulary, and cultural sensitivities.\nProduce only the {b} translation, "
         f"without any additional explanations or commentary. Please translate the following {a} "
         f"text into {b}:\n\n\n{text}")
+    return chat(prompt, 400)
+
+
+def chat(prompt: str, longest: int) -> str:
+    """One answer of the language model on this computer."""
     body = {"model": MODEL, "messages": [{"role": "user", "content": prompt}], "stream": False,
-            "keep_alive": "30m", "options": {"temperature": 0, "num_predict": 400, "num_ctx": 2048}}
+            "keep_alive": "30m", "options": {"temperature": 0, "num_predict": longest, "num_ctx": 2048}}
     request = urllib.request.Request(f"{OLLAMA}/api/chat", json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
     for wait in (1, 3, 0):  # right after a restart the graphics card may still be full of the previous engine
@@ -411,10 +518,14 @@ class Zonos:
     RATE = 15  # frames in one second of speech
     CODES = {"en": "en_us"}
     # Where people would understand it at least as well as Chatterbox: words that Whisper misheard, new and old voice.
-    # English 0 and 10%, German 0 to 4 and 25%, Hebrew 4 and 26%, Italian 3 and 9%, Polish 0 and 6%, Russian and Spanish
-    # the same. French, Arabic, Turkish and Portuguese were better with the old one. Ukrainian only exists here.
-    LANGUAGES = {"en", "de", "he", "it", "pl", "ru", "es", "uk"}
-    NAMES = {"man": "Lorenzo", "woman": "Ginevra"}
+    # English 5 and 10%, German 0 and 25%, Hebrew 4 and 11%, Spanish 0 and 14%, Italian and Russian about the same. French,
+    # Arabic, Turkish, Portuguese and short Polish sentences were better with the old one. Ukrainian only exists here.
+    LANGUAGES = {"en", "de", "he", "it", "ru", "es", "uk"}
+    # Someone who was born into the language, given as a real sample of speech: then short sentences end where they
+    # should. With only a description of the voice, "Okay." often went on in something like Spanish.
+    NATIVE = {"en": ("Wyatt", "Savannah"), "de": ("Wolfgang", "Liesel"), "es": ("Rodrigo", "Ximena"),
+              "it": ("Lorenzo", "Ginevra")}
+    SHORT = 25, 8  # letters, by description and by sample. Such a sentence is checked before it is heard
 
     def __init__(self, folder: str, first: int = 6, next: int = 10):
         import torch
@@ -424,7 +535,7 @@ class Zonos:
         self.model = AutoModel.from_pretrained(folder, trust_remote_code=True, local_files_only=True).to("cuda")
         self.code = sys.modules[type(self.model).__module__]
         self.sr = int(self.model.config.sampling_rate)
-        self.who = None
+        self.who = self.sample = None
         self.speed_up(self.model.lm)
 
     def speed_up(self, lm):
@@ -449,14 +560,18 @@ class Zonos:
         lm._feed_forward = feed_forward
 
     def use_voice(self, path: str):
-        """A recording, or the name of a voice that comes with the model."""
-        if path.endswith(".wav"):
-            import librosa
+        """A recording."""
+        import librosa
 
-            sound, rate = librosa.load(path, sr=None)
-            self.who = self.model.embed_speaker(sound, rate)
-        else:
-            self.who = self.model.voice(path)[1]
+        sound, rate = librosa.load(path, sr=None)
+        self.who, self.sample = self.model.embed_speaker(sound, rate), None
+
+    def use_built_in(self, who: str, language: str):
+        """The "man" or the "woman" that suits the language."""
+        name = self.NATIVE.get(language, self.NATIVE["it"])[who == "woman"]
+        codes, description = self.model.voice(name)
+        # A sample of another language would bring its sounds along.
+        self.who, self.sample = (None, codes) if language in self.NATIVE else (description, None)
 
     def stream(self, text: str, language: str):
         """Sound in parts, as float samples."""
@@ -466,14 +581,16 @@ class Zonos:
         language = self.CODES.get(language, language)
         letters = max(1, sum(ch.isalnum() for ch in text))
         # Faster or slower than anyone speaks means that words are missing, or that it does not stop.
-        least, most = int(letters / 26 * self.RATE), int((letters / 5 + 2) * self.RATE)
+        short = letters < self.SHORT[self.sample is not None]
+        least, most = int(letters / 26 * self.RATE), int((letters / 9 + 1.1 if short else letters / 7 + 1.5) * self.RATE)
         how = code._Sampling(g["temperature"], g["topk"], g["top_p"], g["min_p"], g["repetition_window"],
                              g["repetition_penalty"], g["repetition_codebooks"])
         branch, _, silence = model.build_prompt(model.normalize_text(text, language), speaker_embedding=self.who,
+                                                speaker_reference_codes=self.sample,
                                                 condition_ids=model._condition_ids(None, None),
                                                 silence_prefill_frames=g["silence_prefill_frames"])
         with torch.inference_mode():
-            for attempt in range(3):
+            for attempt in range(4):
                 draw = torch.Generator(device="cuda").manual_seed(torch.randint(2**31, (1,)).item())
                 cache, rows = code.Zonos3MiniCache(), list(silence)
                 quiet, end, goal, sent = len(rows), None, self.first, (len(rows) - 1) * hop
@@ -494,9 +611,11 @@ class Zonos:
                     over = made >= most + n or end is not None and ready >= end
                     if end is not None:
                         ready = min(ready, end)
-                    if over and end is not None and end < least and sent < quiet * hop and attempt < 2:
-                        break  # nothing was heard yet: once more
-                    if over or ready >= goal:
+                    # It left words out, or did not stop after the last one. Nothing was heard yet: once more.
+                    failed = over and (end < least if end is not None else short)
+                    if failed and sent < quiet * hop and attempt < 3:
+                        break
+                    if over or ready >= goal and not short:
                         if ready > 0:
                             codes = code._undelay(torch.stack(rows)[:, :n].long(), 0, quiet + ready, n, c["audio_pad_id"])
                             sound = model.output_stage(model.decode_codes(codes)).numpy()
@@ -523,7 +642,6 @@ class Models:
         self.new = bool(VOICES) and target in Zonos.LANGUAGES and (not trained or target == "uk")
         if self.new:
             self.voice = Zonos(VOICES)
-            spare = Zonos.NAMES.get(built_in, "Lorenzo")
             voice = trained[1] if trained else voice
         else:
             from chatterbox.mtl_tts import ChatterboxMultilingualTTS
@@ -538,7 +656,7 @@ class Models:
             self.voice.guidance = OWN_VOICE
         self.notice = "voice_silent" if voice and not mine else ""
         if self.new and not mine:
-            self.voice.use_voice(spare)
+            self.voice.use_built_in(built_in, target)
         elif spare and not mine and not self.imitate(spare):
             raise RuntimeError("the built-in voice could not be read")
         # The first use of each model is slow. Better now than in the first sentence.
@@ -638,8 +756,10 @@ def serve(lines, emit, make_models=Models, translator=translate) -> None:
 
     def understand(item):
         text, ended, cut, listened = item
-        result = translator(apply_glossary(text, config.get("glossary", {})),
-                            config["source"], config["target"])
+        text = apply_glossary(text, config.get("glossary", {}))
+        if config["source"] == "he" and config["target"] != "he":
+            text = hebrew_names(text)
+        result = translator(text, config["source"], config["target"])
         if result:
             emit({"t": "target", "text": result})
             translated = time.monotonic()

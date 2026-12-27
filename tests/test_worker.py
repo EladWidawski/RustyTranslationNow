@@ -48,6 +48,40 @@ class Marks(unittest.TestCase):
         self.assertEqual(worker.hebrew_marks("שלום"), "שלום")
 
 
+class Names(unittest.TestCase):
+    """With the real list. Only the question to the language model is answered here."""
+
+    def write(self, text, people=()):
+        asked = []
+        names = worker.HebrewNames(str(Path(worker.__file__).with_name("names.tsv")),
+                                   lambda sentence, word: asked.append(word) or word in people)
+        return names(text), asked
+
+    def test_first_names_and_surnames(self):
+        self.assertEqual(self.write("אני מעיין ואני גר בחיפה.", ["מעיין"])[0], "אני Maayan ואני גר בחיפה.")
+        self.assertEqual(self.write("יעל מזרחי ואיתי פרץ כאן")[0], "Yael Mizrahi ו-Itay Peretz כאן")
+        self.assertEqual(self.write("תגידי לנועם שאני מחכה.")[0], "תגידי ל-Noam שאני מחכה.")
+
+    def test_an_ordinary_word_stays(self):
+        text = "שתינו מים מהמעיין ויש אור בחדר."
+        self.assertEqual(self.write(text)[0], text)
+        self.assertEqual(self.write("הדר שאלה אותי.", ["הדר", "אלה"])[0], "Hadar שאלה אותי.")
+        text = "הספר שלי לא טוב, מה זה אומר לך?"
+        self.assertEqual(self.write(text), (text, []))  # and nothing had to be asked
+
+    def test_a_very_common_word_is_a_name_next_to_a_surname(self):
+        self.assertEqual(self.write("שלום כהן הגיע.", ["שלום"])[0], "Shalom Cohen הגיע.")
+        self.assertEqual(self.write("ברוך השם, הכול בסדר.", ["ברוך"])[0], "ברוך השם, הכול בסדר.")
+        self.assertEqual(self.write("אמרתי שלום והלכתי."), ("אמרתי שלום והלכתי.", []))
+
+    def test_every_line_can_be_read(self):
+        names = worker.HebrewNames(str(Path(worker.__file__).with_name("names.tsv")), None).names
+        self.assertGreater(len(names), 12000)
+        for name, (first, last, kind, _) in names.items():
+            self.assertTrue((first or last) and kind in "=?!+", name)
+            self.assertFalse(any("\u0590" < c < "\u0600" for c in first + last), name)
+
+
 def talk(sound, **config):
     out, step = [], SR // 25
     lines = [json.dumps({"source": "he", "target": "en", **config})]

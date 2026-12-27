@@ -55,6 +55,9 @@ const FILES: [(&str, &str); 3] = [
     ("overrides.txt", include_str!("../../local_engine/overrides.txt")),
 ];
 
+/// Hebrew first names and surnames with their English spelling. The worker reads it from its own folder.
+const HEBREW_NAMES: &str = include_str!("../../local_engine/names.tsv");
+
 /// Voices of nobody: computer made, see THIRD_PARTY.md.
 pub fn built_in(voice: &str) -> &'static [u8] {
     if voice == "woman" { include_bytes!("../voices/woman.wav") } else { include_bytes!("../voices/man.wav") }
@@ -413,7 +416,7 @@ fn spare_file() -> PathBuf {
 /// Always the worker of this version, also with an engine that an older version installed.
 fn worker(root: &Path, s: &Settings, port: u16) -> Result<std::process::Command> {
     let worker = crate::settings::dir().join("worker.py");
-    for (path, data) in [(&worker, FILES[0].1.as_bytes()), (&spare_file(), built_in(s.built_in_voice()))] {
+    for (path, data) in [(&worker, FILES[0].1.as_bytes()), (&worker.with_file_name("names.tsv"), HEBREW_NAMES.as_bytes()), (&spare_file(), built_in(s.built_in_voice()))] {
         std::fs::write(path, data).with_context(|| path.display().to_string())?;
     }
     let mut command = std::process::Command::new(python(root));

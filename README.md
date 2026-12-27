@@ -43,6 +43,7 @@ flowchart LR
 - 💬 **Live captions**, also floating above other windows (games in borderless mode)
 - 👂 **Understand others:** captions for what they say, in your language (cloud engines)
 - 🔊 **Clear sound:** built-in noise removal, and an option to hear yourself
+- 📇 **Hebrew names:** more than 12,000 first names and surnames keep their English spelling with the local engine: מעיין becomes Maayan, not "spring"
 - 🗣️ **Your voice:** voice cloning with the local engine and Palabra; or a built-in man's or woman's voice
 - 🎓 **Train your voice:** read sentences aloud for a few minutes, in any of seven languages, and the local voice is trained on your computer. Backup and deletion included
 - 🔀 **Mix:** a cloud engine translates and your computer speaks, for a more personal voice

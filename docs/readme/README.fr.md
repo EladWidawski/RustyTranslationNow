@@ -43,6 +43,7 @@ flowchart LR
 - 💬 **Sous-titres en direct**, y compris au-dessus des autres fenêtres (jeux en mode sans bordure)
 - 👂 **Comprendre les autres :** sous-titres de ce qu'ils disent, dans votre langue (moteurs cloud)
 - 🔊 **Son clair :** réduction du bruit intégrée et possibilité de vous entendre
+- 📇 **Noms hébreux :** plus de 12 000 prénoms et noms de famille gardent leur orthographe anglaise avec le moteur local : מעיין devient Maayan, et non « source »
 - 🗣️ **Votre voix :** clonage vocal avec le moteur local et Palabra ; ou une voix intégrée d'homme ou de femme
 - 🎓 **Entraînez votre voix :** lisez des phrases à voix haute pendant quelques minutes, dans une des sept langues proposées, et la voix locale s'entraîne sur votre PC. Sauvegarde et suppression incluses
 - 🔀 **Mixte :** un moteur cloud traduit et votre PC parle, avec une voix plus personnelle
