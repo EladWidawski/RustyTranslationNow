@@ -25,6 +25,28 @@ const MARKS: [(&str, &str, &str); 2] = [
     ("dicta-1.0.onnx", "https://github.com/thewh1teagle/dicta-onnx/releases/download/model-files-v1.0/dicta-1.0.onnx",
      "b7ea5a8dbf4d2991d453480bb2666e66fb2bab7380323986cbbc447d6b7917db"),
 ];
+/// A clearer voice, and the only one here that speaks Ukrainian. Its code is part of it, so every file has one exact
+/// version and checksum.
+const VOICES: [(&str, &str, &str); 9] = [
+    ("config.json", "https://huggingface.co/Zyphra/ZONOS3-Mini-hf/resolve/e39d30df560125d9c434acd5cb0e83e4c2d64e0d/config.json",
+     "8240d4ec52fa0403e1685c700df17e01d707888d962fcfa401edde0a62ac569b"),
+    ("configuration_zonos3.py", "https://huggingface.co/Zyphra/ZONOS3-Mini-hf/resolve/e39d30df560125d9c434acd5cb0e83e4c2d64e0d/configuration_zonos3.py",
+     "a2f068eee6e4d4b85afdc219f3e74511026f5d804e5fb5d67223a7add656c0b0"),
+    ("modeling_zonos3.py", "https://huggingface.co/Zyphra/ZONOS3-Mini-hf/resolve/e39d30df560125d9c434acd5cb0e83e4c2d64e0d/modeling_zonos3.py",
+     "ef938e3338d3d379ec62cbf3fb5d7d9f3eca5413eac4038d881b342e94c9f812"),
+    ("tokenizer.json", "https://huggingface.co/Zyphra/ZONOS3-Mini-hf/resolve/e39d30df560125d9c434acd5cb0e83e4c2d64e0d/tokenizer.json",
+     "065373b77939d79e27d86300c7c9112da8dcd7f36bd949fa658a7550ffdbfed0"),
+    ("tokenizer_config.json", "https://huggingface.co/Zyphra/ZONOS3-Mini-hf/resolve/e39d30df560125d9c434acd5cb0e83e4c2d64e0d/tokenizer_config.json",
+     "69bcf7601b2687e22a4f5519e32c5f89550f176fe69fb489f3d51b9a73b20411"),
+    ("special_tokens_map.json", "https://huggingface.co/Zyphra/ZONOS3-Mini-hf/resolve/e39d30df560125d9c434acd5cb0e83e4c2d64e0d/special_tokens_map.json",
+     "b500bca2c6aea722aed62e446af2a230c6a92c1d05f92a53a2a43f9a327b954b"),
+    ("voices.json", "https://huggingface.co/Zyphra/ZONOS3-Mini-hf/resolve/e39d30df560125d9c434acd5cb0e83e4c2d64e0d/voices.json",
+     "e38c9517b995a3ac952adaef462a18271cacd359448ed57d9a9a6ee22b1e8174"),
+    ("voices.safetensors", "https://huggingface.co/Zyphra/ZONOS3-Mini-hf/resolve/e39d30df560125d9c434acd5cb0e83e4c2d64e0d/voices.safetensors",
+     "da2377fb4c530dda80ae7aba71be99f032fa33377b447cbac706e376ce972c0b"),
+    ("model.safetensors", "https://huggingface.co/Zyphra/ZONOS3-Mini-hf/resolve/e39d30df560125d9c434acd5cb0e83e4c2d64e0d/model.safetensors",
+     "2d84a7b35c8e8bd4e962de84616285cf46ced398df016d7391f8cd2324985cb3"),
+];
 const VERSION: u32 = 1;
 const MARKER: &str = "livetranslate-engine.json";
 const FILES: [(&str, &str); 3] = [
@@ -47,16 +69,31 @@ fn marks_folder(root: &Path) -> PathBuf {
     root.join("models/marks")
 }
 
+fn voices_folder(root: &Path) -> PathBuf {
+    root.join("models/voices")
+}
+
 pub fn marks_ready(root: &Path) -> bool {
     MARKS.iter().all(|(name, ..)| marks_folder(root).join(name).exists())
 }
 
-/// A file gets its final name only when it is whole and its checksum fits.
+pub fn voices_ready(root: &Path) -> bool {
+    VOICES.iter().all(|(name, ..)| voices_folder(root).join(name).exists())
+}
+
 pub fn install_marks(root: &Path, progress: &(dyn Fn(&str) + Sync), cancel: &AtomicBool) -> Result<()> {
+    install_files(root, marks_folder(root), &MARKS, progress, cancel)
+}
+
+pub fn install_voices(root: &Path, progress: &(dyn Fn(&str) + Sync), cancel: &AtomicBool) -> Result<()> {
+    install_files(root, voices_folder(root), &VOICES, progress, cancel)
+}
+
+/// A file gets its final name only when it is whole and its checksum fits.
+fn install_files(root: &Path, folder: PathBuf, files: &[(&str, &str, &str)], progress: &(dyn Fn(&str) + Sync), cancel: &AtomicBool) -> Result<()> {
     if !root.join(MARKER).exists() { bail!("local_missing"); }
-    let folder = marks_folder(root);
     std::fs::create_dir_all(&folder)?;
-    for (name, url, sum) in MARKS {
+    for &(name, url, sum) in files {
         let (file, part) = (folder.join(name), folder.join(format!("{name}.part")));
         if file.exists() { continue; }
         let done = download(url, &part, cancel, progress).and_then(|_| {
@@ -94,6 +131,7 @@ fn environment(root: &Path, port: u16) -> Vec<(&'static str, String)> {
          ("HF_HOME", at("models/speech")), ("HF_HUB_DISABLE_TELEMETRY", "1".into()),
          ("OLLAMA_MODELS", at("models/translation")), ("OLLAMA_HOST", format!("127.0.0.1:{port}")),
          ("LIVETRANSLATE_OLLAMA", format!("http://127.0.0.1:{port}")), ("LIVETRANSLATE_MARKS", marks_folder(root).to_string_lossy().into_owned()),
+         ("LIVETRANSLATE_VOICES", if voices_ready(root) { voices_folder(root).to_string_lossy().into_owned() } else { String::new() }),
          ("PYTHONUTF8", "1".into()), ("PYTHONIOENCODING", "utf-8".into())]
 }
 
@@ -315,6 +353,8 @@ pub fn install(root: &Path, progress: Progress, cancel: &AtomicBool) -> Result<(
         .envs(environment(root, port)), &|t| progress(70, t), cancel)?;
     progress(76, "Dicta");
     install_marks(root, &|t| progress(78, t), cancel)?;
+    progress(79, "ZONOS3-Mini");
+    install_voices(root, &|t| progress(79, t), cancel)?;
     progress(80, "Whisper, Chatterbox");
     run_tool(std::process::Command::new(python(root)).args(["-u", "worker.py", "--self-test"])
         .envs(environment(root, port)).current_dir(root), &|t| progress(90, t), cancel)?;
@@ -340,6 +380,10 @@ pub async fn run(s: Settings, audio: mpsc::Receiver<Vec<i16>>, mut stop: watch::
     let root = s.local_root();
     if !installed(&root) {
         sink(Event::Failed("local_missing".into(), String::new()));
+        return;
+    }
+    if s.target == "uk" && !voices_ready(&root) {
+        sink(Event::Failed("local_voices".into(), String::new()));
         return;
     }
     let folder = root.clone();
@@ -451,7 +495,7 @@ pub async fn talk(mut command: std::process::Command, s: &Settings, mut feed: Fe
     if let Some(h) = child.raw_handle() { tie(h); }
     let mut input = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-    let config = json!({"t": "config", "source": s.source, "target": s.target, "voice": s.own_voice(), "trained": s.trained_voice(), "spare": spare_file(), "say": matches!(feed, Feed::Text(_)), "fast": s.local_fast, "glossary": s.glossary});
+    let config = json!({"t": "config", "source": s.source, "target": s.target, "voice": s.own_voice(), "built_in": s.built_in_voice(), "trained": s.trained_voice(), "spare": spare_file(), "say": matches!(feed, Feed::Text(_)), "fast": s.local_fast, "glossary": s.glossary});
     input.write_all(format!("{config}\n").as_bytes()).await?;
     let mut ready = false;
     loop {
@@ -542,7 +586,8 @@ mod tests {
         assert_eq!(install_marks(&root, &|_| {}, &AtomicBool::new(false)).unwrap_err().to_string(), "local_missing");
         std::fs::create_dir_all(marks_folder(&root)).unwrap();
         std::fs::write(marks_folder(&root).join(MARKS[0].0), "x").unwrap();
-        assert!(!marks_ready(&root) && MARKS.iter().all(|m| m.2.len() == 64));
+        assert!(!marks_ready(&root) && !voices_ready(&root) && MARKS.iter().chain(&VOICES).all(|m| m.2.len() == 64));
+        assert!(VOICES.iter().all(|v| v.1.contains("/resolve/e39d30df5601")), "one exact version, never the newest");
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

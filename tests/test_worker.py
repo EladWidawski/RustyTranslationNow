@@ -3,6 +3,7 @@ import base64
 import json
 import sys
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "local_engine"))
@@ -22,13 +23,13 @@ def loud(audio):
 
 
 class Models:
-    find, notice = staticmethod(loud), "voice_silent"
+    find, notice, ending = staticmethod(loud), "voice_silent", "."
 
-    def __init__(self, source, voice, spare, preset, only_voice, trained):
+    def __init__(self, source, voice, spare, preset, only_voice, trained, target, built_in):
         self.preset = preset
 
     def listen(self, audio):
-        return f"{len(audio) / SR:.1f}"
+        return f"{len(audio) / SR:.1f}" + self.ending
 
     def speak(self, text, target):
         yield b"\1\0", 24000
@@ -72,6 +73,17 @@ class Worker(unittest.TestCase):
         sound = np.concatenate([speech, rest, speech, rest, rest])
         self.assertEqual(sum(m["t"] == "source" for m in talk(sound, fast=True)), 2)
         self.assertEqual(sum(m["t"] == "source" for m in talk(sound, fast=False)), 1)
+
+    def test_a_pause_in_the_middle_does_not_cut_the_sentence(self):
+        long = np.zeros(SR * 2, np.float32)
+        sound = np.concatenate([speech, rest, rest, rest[: SR // 4], speech, long])
+        with unittest.mock.patch.object(Models, "ending", ""):  # an unfinished sentence has no full stop
+            heard = [m["text"] for m in talk(sound, fast=False) if m["t"] == "source"]
+        self.assertEqual(len(heard), 1)
+        self.assertTrue(4.0 <= float(heard[0]) <= 4.5, heard)  # the pause itself is shortened
+        self.assertEqual(sum(m["t"] == "source" for m in talk(sound, fast=False)), 2)
+        self.assertTrue(worker.complete('"Yes."') and worker.complete("מה שלומך?"))
+        self.assertFalse(worker.complete("אני רוצה") or worker.complete("אני..."))
 
     def test_only_the_voice(self):
         out = []

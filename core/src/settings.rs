@@ -22,6 +22,8 @@ pub struct Settings {
     pub output_volume: f32,
     pub original_mix: f32,
     pub gate_db: f32,
+    /// The limit was -50 until version 2.1, which lost words of quiet microphones. Missing in older files.
+    pub gate_lowered: bool,
     pub denoise: bool,
     pub ptt: bool,
     pub echo: bool,
@@ -53,7 +55,7 @@ impl Default for Settings {
         Self {
             ui: "he".into(), theme: "auto".into(), engine: "gemini".into(), source: "he".into(), target: "en".into(),
             recent: vec![], mic: String::new(), virtual_out: String::new(), headphones: String::new(),
-            monitor: false, monitor_volume: 0.7, output_volume: 1.0, original_mix: 0.0, gate_db: -50.0,
+            monitor: false, monitor_volume: 0.7, output_volume: 1.0, original_mix: 0.0, gate_db: -60.0, gate_lowered: true,
             denoise: true, ptt: false, echo: true, clone_voice: false, incoming: false, overlay: false,
             overlay_size: 22, hotkeys: keys.map(|(k, v)| (k.into(), v.into())).into(), glossary: BTreeMap::new(),
             daily_limit: 0, local_dir: String::new(), local_fast: true, voice_sample: String::new(), own_speaker: false, local_voice: "mine".into(), spare_voice: "man".into(), profiles: BTreeMap::new(),
@@ -106,7 +108,7 @@ fn take_over_from(old: &Path, new: &Path) -> Result<bool> {
         return Ok(false);
     }
     let Ok(text) = std::fs::read_to_string(old.join("config.json")) else { return Ok(false) };
-    let mut s = Settings::default().merged(&serde_json::from_str(&text).unwrap_or_default());
+    let mut s = Settings::stored(&serde_json::from_str(&text).unwrap_or_default());
     if old.join("usage.json").exists() {
         std::fs::copy(old.join("usage.json"), new.join("usage.json"))?;
     }
@@ -145,7 +147,19 @@ impl Settings {
             return Self { ui: system_ui(), ..Self::default() };
         };
         let stored: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
-        Self::default().merged(&stored)
+        Self::stored(&stored)
+    }
+
+    /// A saved file. The old limit is replaced once, and only where the user never changed it.
+    fn stored(file: &serde_json::Value) -> Self {
+        let mut s = Self::default().merged(file);
+        if file.get("gate_lowered").is_none() {
+            if s.gate_db == -50.0 { s.gate_db = -60.0; }
+            for p in s.profiles.values_mut() {
+                if p["gate_db"] == -50.0 { p["gate_db"] = (-60.0).into(); }
+            }
+        }
+        s
     }
 
     /// Applies each field that has the right type and ignores the rest.
@@ -326,6 +340,14 @@ mod tests {
     fn bad_values_do_not_lose_the_good_ones() {
         let s = Settings::default().merged(&serde_json::json!({"target": 5, "gate_db": -40, "nope": 1, "source": "ru"}));
         assert_eq!((s.target.as_str(), s.gate_db, s.source.as_str()), ("en", -40.0, "ru"));
+    }
+
+    #[test]
+    fn the_old_microphone_limit_is_replaced_once() {
+        let limit = |file| { let s = Settings::stored(&file); (s.gate_db, s.profiles.get("a").map(|p| p["gate_db"].as_f64().unwrap())) };
+        assert_eq!(limit(serde_json::json!({"gate_db": -50.0, "profiles": {"a": {"gate_db": -50.0}}})), (-60.0, Some(-60.0)));
+        assert_eq!(limit(serde_json::json!({"gate_db": -35.0})).0, -35.0);
+        assert_eq!(limit(serde_json::json!({"gate_db": -50.0, "gate_lowered": true})).0, -50.0);
     }
 
     #[test]

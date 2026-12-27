@@ -54,7 +54,7 @@ function toast(text, action) {
   toastTimer = setTimeout(close, action ? 15000 : 7000);
 }
 const PLACES = { no_mic: "sound", no_output: "sound", device: "sound", no_key: "engine", auth: "engine", quota: "engine",
-  region: "engine", model: "engine", language: "engine", local_missing: "engine", local: "engine", limit: "engine", no_cable: "check" };
+  region: "engine", model: "engine", language: "engine", local_missing: "engine", local_voices: "engine", local: "engine", limit: "engine", no_cable: "check" };
 function fail(raw, detail = "") {
   const [code, ...rest] = raw.split(": ");
   const known = WORDS["e_" + code];
@@ -285,7 +285,7 @@ function localBox() {
   const run = async name => {
     install = { percent: 0, text: "" };
     drawSettings();
-    try { await invoke(name); if (name === "install_marks") toast(t("marks_done")); }
+    try { await invoke(name); if (name !== "install_local") toast(t(name === "install_marks" ? "marks_done" : "voices_done")); }
     catch (e) {
       const code = String(e);
       if (code.includes("cancelled")) toast(t("install_cancelled"));
@@ -295,7 +295,7 @@ function localBox() {
     await reload();
     drawSettings();
   };
-  const pick = async () => { const r = await attempt(() => invoke("choose_folder")); if (r) { A.local_root = r.root; A.installed = r.installed; A.marks = r.marks; loadLocal(); } };
+  const pick = async () => { const r = await attempt(() => invoke("choose_folder")); if (r) { A.local_root = r.root; A.installed = r.installed; A.marks = r.marks; A.voices = r.voices; loadLocal(); } };
   const remove = async () => {
     if (!await ask(t("uninstall_q"), A.local_root, t("uninstall"))) return;
     await attempt(() => invoke("remove_local"));
@@ -309,7 +309,8 @@ function localBox() {
     install
       ? el("div", {}, el("progress", { max: 100, value: install.percent }), el("p", { class: "quiet" }, el("code", {}, install.text)), button(t(install.stopping ? "stopping" : "cancel"), async () => { install.stopping = true; await invoke("cancel_install"); drawSettings(); }, false, install.stopping))
       : el("div", { class: "line" }, done && el("b", { class: "ok" }, t("installed")), button(t(done ? "reinstall" : "install"), () => run("install_local"), !done), done && button(t("uninstall"), remove)),
-    done && !A.marks && !install && el("div", {}, note(t("marks_note")), button(t("marks_get"), () => run("install_marks"), true)));
+    done && !A.marks && !install && el("div", {}, note(t("marks_note")), button(t("marks_get"), () => run("install_marks"), true)),
+    done && !A.voices && !install && el("div", {}, note(t("voices_note")), button(t("voices_get"), () => run("install_voices"), true)));
 }
 
 const TABS = ["engine", "sound", "voice", "general", "more", "check"];

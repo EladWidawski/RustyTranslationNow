@@ -119,7 +119,7 @@ pub fn target_code(engine: &str, code: &str) -> Option<&'static str> {
         "local" => match code {
             "ar" | "da" | "de" | "el" | "en" | "es" | "fi" | "fr" | "he" | "hi" | "it" | "ja"
             | "ko" | "ms" | "nl" | "no" | "pl" | "pt-BR" | "pt-PT" | "ru" | "sv" | "sw" | "tr"
-            | "zh-Hans" | "zh-Hant" => Some(lang.code),
+            | "uk" | "zh-Hans" | "zh-Hant" => Some(lang.code),
             _ => None,
         },
         _ => None,

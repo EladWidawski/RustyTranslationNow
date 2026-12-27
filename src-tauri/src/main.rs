@@ -74,6 +74,7 @@ fn load(state: State<App>) -> Value {
         "lines": state.transcript.lock().unwrap().lines,
         "installed": local::installed(&s.local_root()),
         "marks": local::marks_ready(&s.local_root()),
+        "voices": local::voices_ready(&s.local_root()),
         "installing": state.installing.load(Relaxed),
         "local_root": s.local_root(),
         "portable": settings::portable().is_some(),
@@ -416,23 +417,35 @@ fn choose_folder(app: AppHandle, state: State<App>) -> Answer<Value> {
         change(app.clone(), app.state(), json!({"local_dir": root}))?;
     }
     let root = state.shared.settings.read().unwrap().local_root();
-    Ok(json!({"root": root, "installed": local::installed(&root), "marks": local::marks_ready(&root)}))
+    Ok(json!({"root": root, "installed": local::installed(&root), "marks": local::marks_ready(&root), "voices": local::voices_ready(&root)}))
 }
 
 /// Only the part that reads Hebrew, for an engine that was installed before it was added.
 #[tauri::command(async)]
 fn install_marks(app: AppHandle, state: State<App>) -> Answer<()> {
+    install_part(app, state, local::install_marks, 1166.0)
+}
+
+/// Only the clearer voice, for an engine that was installed before it was added.
+#[tauri::command(async)]
+fn install_voices(app: AppHandle, state: State<App>) -> Answer<()> {
+    install_part(app, state, local::install_voices, 2283.0)
+}
+
+type Install = fn(&std::path::Path, &(dyn Fn(&str) + Sync), &std::sync::atomic::AtomicBool) -> anyhow::Result<()>;
+
+fn install_part(app: AppHandle, state: State<App>, install: Install, megabytes: f64) -> Answer<()> {
     if state.installing.swap(true, Relaxed) {
         return Err("busy".into());
     }
     state.cancel.store(false, Relaxed);
     let root = state.shared.settings.read().unwrap().local_root();
-    let result = local::install_marks(&root, &|text| {
+    let result = install(&root, &|text| {
         let done: f64 = text.split(' ').next().and_then(|n| n.parse().ok()).unwrap_or(0.0);
-        tell(&app, "install", json!({"percent": (done / 11.66).min(100.0) as u8, "text": text}))
+        tell(&app, "install", json!({"percent": (done / megabytes * 100.0).min(100.0) as u8, "text": text}))
     }, &state.cancel).map_err(|e| format!("{e:#}"));
     state.installing.store(false, Relaxed);
-    if let Err(e) = &result { log::error!("Hebrew vowel marks: {e}"); }
+    if let Err(e) = &result { log::error!("part of the local engine: {e}"); }
     result
 }
 
@@ -734,7 +747,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(state)
         .invoke_handler(tauri::generate_handler![load, change, save_key, devices, levels, usage, start, stop, set_mode,
-            clear_text, save_text, check_computer, full_check, rename_mic, check_local, choose_folder, install_local, install_marks, cancel_install,
+            clear_text, save_text, check_computer, full_check, rename_mic, check_local, choose_folder, install_local, install_marks, install_voices, cancel_install,
             remove_local, record_voice, delete_voice, save_profile, open, copy, hear_voice, check_update, save_report,
             my_voice, voice_line, voice_stop, voice_forget, voice_hear, voice_train, voice_export, voice_import, voice_delete])
         .setup(move |app| {

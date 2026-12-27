@@ -70,7 +70,7 @@ flowchart LR
 | 🔵 **Google Gemini** | Gratuit, avec quota | **78** | Une clé gratuite |
 | 🟢 **OpenAI** | Environ $2 par heure | **13** | Une clé API |
 | 🟣 **Palabra AI** | Environ $2.40 par heure | **Environ 35** | Une clé API |
-| 🟠 **Sur mon ordinateur** | Gratuit, sans quota | **25** | Carte NVIDIA de 8 Go, 16 Go de mémoire, 25 Go de disque |
+| 🟠 **Sur mon ordinateur** | Gratuit, sans quota | **26** | Carte NVIDIA de 8 Go, 16 Go de mémoire, 25 Go de disque |
 
 > [!NOTE]
 > Une clé API est distincte d'un abonnement ChatGPT ou Gemini. Avec l'offre gratuite de Gemini, Google peut utiliser votre audio pour améliorer ses produits. Si la facturation est désactivée sur le projet de la clé, rien ne vous est facturé. Avec le moteur local, rien de ce que vous dites ne quitte votre ordinateur.

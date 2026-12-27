@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 import traceback
+import urllib.error
 import urllib.request
 
 import numpy as np
@@ -23,6 +24,7 @@ import numpy as np
 SR = 16000
 OLLAMA = os.environ.get("LIVETRANSLATE_OLLAMA", "http://127.0.0.1:11434")
 MODEL = "translategemma:4b"
+VOICES = os.environ.get("LIVETRANSLATE_VOICES", "")  # the folder of ZONOS3-Mini, or nothing
 MARKS = os.environ.get("LIVETRANSLATE_MARKS", "")  # the folder of the model that adds Hebrew vowel marks
 TTS_CODES = {"pt-BR": "pt", "pt-PT": "pt", "zh-Hans": "zh", "zh-Hant": "zh"}
 WHISPER_CODES = {"pt-BR": "pt", "pt-PT": "pt", "zh-Hans": "zh", "zh-Hant": "zh",
@@ -32,25 +34,49 @@ NAMES = {
     "es": "Spanish", "fi": "Finnish", "fr": "French", "he": "Hebrew", "hi": "Hindi",
     "it": "Italian", "ja": "Japanese", "ko": "Korean", "ms": "Malay", "nl": "Dutch",
     "no": "Norwegian", "pl": "Polish", "pt-BR": "Portuguese", "pt-PT": "Portuguese",
-    "ru": "Russian", "sv": "Swedish", "sw": "Swahili", "tr": "Turkish",
+    "ru": "Russian", "sv": "Swedish", "sw": "Swahili", "tr": "Turkish", "uk": "Ukrainian",
     "zh-Hans": "Chinese", "zh-Hant": "Chinese",
 }
 
 
 # Fast answers sooner; accurate waits for whole sentences and works longer on each step.
-FAST = {"silence": 0.3, "longest": 6.0, "beam": 1, "steps": 5, "first": 24, "next": 20}
-ACCURATE = {"silence": 0.6, "longest": 12.0, "beam": 5, "steps": 8, "first": 32, "next": 32}
+FAST = {"silence": 0.3, "patience": 0.9, "longest": 6.0, "beam": 1, "steps": 5, "first": 24, "next": 20}
+ACCURATE = {"silence": 0.9, "patience": 1.5, "longest": 12.0, "beam": 5, "steps": 8, "first": 32, "next": 32}
 
 
 # A recording of the user is often in another language than the translation. Then the usual 0.5 speaks too fast.
 OWN_VOICE = 0.35
 
 
-class Segmenter:
-    """Cuts the stream into utterances. `find(audio)` returns [(start, end)] in samples."""
+def tighten(audio: np.ndarray, spans) -> np.ndarray:
+    """Without the long pauses, around which Whisper mishears words. Short ones are left as they were spoken."""
+    joined = [list(spans[0])]
+    for start, end in spans[1:]:
+        if start - joined[-1][1] < SR // 2:
+            joined[-1][1] = end
+        else:
+            joined.append([start, end])
+    spans, side, parts = joined, SR // 8, []
+    for i, (start, end) in enumerate(spans):
+        left = max(0, start - (SR // 10 if i == 0 else min(side, (start - spans[i - 1][1]) // 2)))
+        right = end if i == len(spans) - 1 else end + min(side, (spans[i + 1][0] - end) // 2)
+        parts.append(audio[left:right])
+    return np.concatenate(parts)
 
-    def __init__(self, find, silence=0.35, longest=12.0, step=0.1):
+
+def complete(text: str) -> bool:
+    """Whisper ends a whole sentence with a mark, and usually leaves it out when someone stopped in the middle."""
+    return text.rstrip("\"'\u201d\u201c\u05f4 \u202c").endswith((".", "!", "?", "\u3002", "\uff01", "\uff1f", "\u061f")) and not text.endswith("...")
+
+
+class Segmenter:
+    """Cuts the stream into utterances. `find(audio)` returns [(start, end)] in samples. After a short silence
+    `whole(utterance)` says if the sentence is over. If not, it is cut only after `patience`: people stop to think
+    in the middle of a sentence, and half a sentence is misheard and mistranslated."""
+
+    def __init__(self, find, silence=0.35, longest=12.0, step=0.1, patience=None, whole=lambda _: True):
         self._find, self._silence = find, int(silence * SR)
+        self._patience, self._whole, self._asked = int((patience or silence) * SR), whole, 0
         self._longest, self._step = int(longest * SR), int(step * SR)
         self._buffer, self._fresh = np.zeros(0, np.float32), 0
         self.waited = 0.0  # seconds from the end of the last utterance until it was cut
@@ -66,12 +92,19 @@ class Segmenter:
             self._buffer = self._buffer[-SR // 2:]
             return None
         end = spans[-1][1]
-        finished = len(self._buffer) - end >= self._silence
+        quiet = len(self._buffer) - end
+        finished = quiet >= self._patience
+        # The end moves a little while more silence arrives, and by much more when speech goes on.
+        if not finished and quiet >= self._silence and abs(end - self._asked) > SR // 5:
+            self._asked = end
+            finished = self._whole(tighten(self._buffer, spans))
         if not finished and len(self._buffer) < self._longest:
             return None
         if not finished:  # a very long sentence: cut at its last pause if there is one
-            end = spans[-2][1] if len(spans) > 1 else len(self._buffer)
-        utterance = self._buffer[max(0, spans[0][0] - SR // 10): end]
+            spans = spans[:-1] if len(spans) > 1 else [(spans[0][0], len(self._buffer))]
+            end = spans[-1][1]
+        utterance = tighten(self._buffer, spans)
+        self._asked = 0
         self._buffer = self._buffer[end:]
         self.waited = len(self._buffer) / SR
         return utterance if len(utterance) >= SR * 0.3 else None
@@ -101,8 +134,15 @@ def translate(text: str, source: str, target: str) -> str:
             "keep_alive": "30m", "options": {"temperature": 0, "num_predict": 400, "num_ctx": 2048}}
     request = urllib.request.Request(f"{OLLAMA}/api/chat", json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
-    with urllib.request.urlopen(request, timeout=60) as reply:
-        return json.loads(reply.read())["message"]["content"].strip()
+    for wait in (1, 3, 0):  # right after a restart the graphics card may still be full of the previous engine
+        try:
+            with urllib.request.urlopen(request, timeout=60) as reply:
+                return json.loads(reply.read())["message"]["content"].strip()
+        except urllib.error.HTTPError as error:
+            print(f"translation: {error} {error.read()[:500]!r}", file=sys.stderr)
+            if error.code < 500 or not wait:
+                raise
+            time.sleep(wait)
 
 
 def sentences(text: str) -> list[str]:
@@ -364,26 +404,142 @@ class Voice:
                 yield sound(True)
 
 
+class Zonos:
+    """ZONOS3-Mini: clearer than Chatterbox, and speaks Ukrainian. The model's own `generate` returns only a whole
+    sentence. Here its sound comes in parts, while the rest is still being made."""
+
+    RATE = 15  # frames in one second of speech
+    CODES = {"en": "en_us"}
+    # Where people would understand it at least as well as Chatterbox: words that Whisper misheard, new and old voice.
+    # English 0 and 10%, German 0 to 4 and 25%, Hebrew 4 and 26%, Italian 3 and 9%, Polish 0 and 6%, Russian and Spanish
+    # the same. French, Arabic, Turkish and Portuguese were better with the old one. Ukrainian only exists here.
+    LANGUAGES = {"en", "de", "he", "it", "pl", "ru", "es", "uk"}
+    NAMES = {"man": "Lorenzo", "woman": "Ginevra"}
+
+    def __init__(self, folder: str, first: int = 6, next: int = 10):
+        import torch
+        from transformers import AutoModel
+
+        self.torch, self.first, self.next = torch, first, next
+        self.model = AutoModel.from_pretrained(folder, trust_remote_code=True, local_files_only=True).to("cuda")
+        self.code = sys.modules[type(self.model).__module__]
+        self.sr = int(self.model.config.sampling_rate)
+        self.who = None
+        self.speed_up(self.model.lm)
+
+    def speed_up(self, lm):
+        """The model asks the graphics card which experts were chosen, and waits, in every layer. For one row all can be
+        done together. The results are the same."""
+        torch, F, rms, plain = self.torch, self.torch.nn.functional, self.code._rms, lm._feed_forward
+
+        def feed_forward(x, layer):
+            if layer == 0 or len(x) > 1:
+                return plain(x, layer)
+            c, f = lm.c, lm.layers[layer].feed_forward
+            logits = F.linear(rms(x, f.router.rmsnorm_eda.weight, c["norm_eps"]), f.router.router_linear.weight).float()
+            chosen = torch.topk(logits - f.router.balancing_biases.float(), c["moe_topk"], -1).indices
+            weights = logits.gather(-1, chosen).softmax(-1)
+            latent, half, chosen = F.linear(x, f.latent_down.weight), c["moe_hidden"], chosen[0]
+            both = torch.matmul(f.experts.gate_up_proj[chosen], latent[0])
+            hidden = F.silu(both[:, :half]) * both[:, half:]
+            out = torch.bmm(f.experts.down_proj[chosen], hidden.unsqueeze(-1)).squeeze(-1)
+            out = (out.float() * weights[0, :, None]).to(x.dtype).sum(0, keepdim=True)
+            return F.linear(out, f.latent_up.weight)
+
+        lm._feed_forward = feed_forward
+
+    def use_voice(self, path: str):
+        """A recording, or the name of a voice that comes with the model."""
+        if path.endswith(".wav"):
+            import librosa
+
+            sound, rate = librosa.load(path, sr=None)
+            self.who = self.model.embed_speaker(sound, rate)
+        else:
+            self.who = self.model.voice(path)[1]
+
+    def stream(self, text: str, language: str):
+        """Sound in parts, as float samples."""
+        torch, model, code = self.torch, self.model, self.code
+        c, g = model.config.lm, model.config.generation
+        n, stop, hop = c["n_codebooks"], c["eoa_id"], int(model.config.codec["hop"])
+        language = self.CODES.get(language, language)
+        letters = max(1, sum(ch.isalnum() for ch in text))
+        # Faster or slower than anyone speaks means that words are missing, or that it does not stop.
+        least, most = int(letters / 26 * self.RATE), int((letters / 5 + 2) * self.RATE)
+        how = code._Sampling(g["temperature"], g["topk"], g["top_p"], g["min_p"], g["repetition_window"],
+                             g["repetition_penalty"], g["repetition_codebooks"])
+        branch, _, silence = model.build_prompt(model.normalize_text(text, language), speaker_embedding=self.who,
+                                                condition_ids=model._condition_ids(None, None),
+                                                silence_prefill_frames=g["silence_prefill_frames"])
+        with torch.inference_mode():
+            for attempt in range(3):
+                draw = torch.Generator(device="cuda").manual_seed(torch.randint(2**31, (1,)).item())
+                cache, rows = code.Zonos3MiniCache(), list(silence)
+                quiet, end, goal, sent = len(rows), None, self.first, (len(rows) - 1) * hop
+                history = branch.rows[:, :n].clone()
+                logits = model.lm(branch.rows, cache, speaker_rows=branch.speaker_rows(),
+                                  condition_rows=branch.condition_rows(), logits_to_keep=1)[-1].float()
+                while True:
+                    made = len(rows) - quiet
+                    row = code._sample_row(logits, how, history, made, codebook_size=c["codebook_size"],
+                                           pad=c["audio_pad_id"], stop=stop, text_vocab=c["text_vocab"], generator=draw)
+                    rows.append(row)
+                    history = torch.cat((history, row[None, :n]))
+                    ends = [j for j, token in enumerate(row[:n].tolist()) if token == stop]
+                    if ends:
+                        here = max(0, made - max(ends))
+                        end = here if end is None else min(end, here)
+                    ready = made + 1 - (n - 1)  # each codebook is one row later than the one before it
+                    over = made >= most + n or end is not None and ready >= end
+                    if end is not None:
+                        ready = min(ready, end)
+                    if over and end is not None and end < least and sent < quiet * hop and attempt < 2:
+                        break  # nothing was heard yet: once more
+                    if over or ready >= goal:
+                        if ready > 0:
+                            codes = code._undelay(torch.stack(rows)[:, :n].long(), 0, quiet + ready, n, c["audio_pad_id"])
+                            sound = model.output_stage(model.decode_codes(codes)).numpy()
+                            until = len(sound) if over else len(sound) - hop  # the last frame still changes
+                            if until > sent:
+                                yield sound[sent:until]
+                                sent = until
+                        if over:
+                            return
+                        goal = ready + self.next
+                    logits = model.lm(row[None], cache, logits_to_keep=1)[-1].float()
+
+
 class Models:
     def __init__(self, source: str, voice: str, spare: str = "", preset: dict = FAST, only_voice: bool = False,
-                 trained=None):
+                 trained=None, target: str = "", built_in: str = "man"):
         import torch  # first: loads the CUDA libraries that CTranslate2 also needs
 
         if not torch.cuda.is_available():
             raise RuntimeError("CUDA is not available. Update the NVIDIA driver.")
-        from chatterbox.mtl_tts import ChatterboxMultilingualTTS
         if not only_voice:
             self.load_ears(source, preset)
-        self.voice = Voice(ChatterboxMultilingualTTS.from_pretrained(device="cuda"),
-                           preset["steps"], preset["first"], preset["next"])
-        if trained:  # what was learned, and the clip that belongs to it
+        # Training belongs to Chatterbox, so a trained voice stays there. Only Ukrainian it cannot speak.
+        self.new = bool(VOICES) and target in Zonos.LANGUAGES and (not trained or target == "uk")
+        if self.new:
+            self.voice = Zonos(VOICES)
+            spare = Zonos.NAMES.get(built_in, "Lorenzo")
+            voice = trained[1] if trained else voice
+        else:
+            from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+
+            self.voice = Voice(ChatterboxMultilingualTTS.from_pretrained(device="cuda"),
+                               preset["steps"], preset["first"], preset["next"])
+        if trained and not self.new:  # what was learned, and the clip that belongs to it
             adapt(self.voice.tts.t3.tfmr, trained[0], strength_of(trained[0]))
             voice = trained[1]
         mine = bool(voice) and self.imitate(voice)
-        if mine:
+        if mine and not self.new:
             self.voice.guidance = OWN_VOICE
         self.notice = "voice_silent" if voice and not mine else ""
-        if spare and not mine and not self.imitate(spare):
+        if self.new and not mine:
+            self.voice.use_voice(spare)
+        elif spare and not mine and not self.imitate(spare):
             raise RuntimeError("the built-in voice could not be read")
         # The first use of each model is slow. Better now than in the first sentence.
         if not only_voice:
@@ -436,15 +592,17 @@ def serve(lines, emit, make_models=Models, translator=translate) -> None:
     config = json.loads(next(lines))
     preset = FAST if config.get("fast", True) else ACCURATE
     only_voice = bool(config.get("say"))
-    models = make_models(config["source"], config.get("voice", ""), config.get("spare", ""), preset, only_voice, config.get("trained"))
+    models = make_models(config["source"], config.get("voice", ""), config.get("spare", ""), preset, only_voice, config.get("trained"),
+                         config["target"], config.get("built_in", "man"))
     models.hotwords = ", ".join(config.get("glossary", {})) or None
     if getattr(models, "notice", ""):
         emit({"t": "notice", "text": models.notice})
-    if config["target"] == "he":
+    if config["target"] == "he" and not getattr(models, "new", False):
         hebrew_marks("שלום")  # loading takes a moment. Better now than in the first sentence
     if not only_voice:
         translator("שלום" if config["source"] == "he" else "Hello", config["source"], config["target"])
     heard: queue.Queue = queue.Queue()
+    understood: queue.Queue = queue.Queue()
     said: queue.Queue = queue.Queue()
 
     def guard(step, source, sink):
@@ -456,13 +614,30 @@ def serve(lines, emit, make_models=Models, translator=translate) -> None:
         if sink is not None:
             sink.put(None)
 
-    def understand(item):
-        audio, ended, cut = item
-        text = models.listen(audio)
-        listened = time.monotonic()
-        if not text:
+    latest = ["", 0]  # what was heard last, and in how many samples
+
+    def whole(utterance):
+        latest[:] = models.listen(utterance), len(utterance)
+        return not latest[0] or complete(latest[0])
+
+    segmenter = None if only_voice else Segmenter(models.find, preset["silence"], preset["longest"],
+                                                  patience=preset["patience"], whole=whole)
+
+    def hear(item):
+        pcm, arrived = item
+        utterance = segmenter.feed(pcm)
+        if utterance is None:
             return
-        emit({"t": "source", "text": text})
+        # The same sound was often heard already, to decide if the sentence is over.
+        same = latest[1] and abs(latest[1] - len(utterance)) < SR // 5
+        text = latest[0] if same else models.listen(utterance)
+        latest[:] = "", 0
+        if text:
+            emit({"t": "source", "text": text})
+            understood.put((text, arrived - segmenter.waited, arrived, time.monotonic()))
+
+    def understand(item):
+        text, ended, cut, listened = item
         result = translator(apply_glossary(text, config.get("glossary", {})),
                             config["source"], config["target"])
         if result:
@@ -481,12 +656,12 @@ def serve(lines, emit, make_models=Models, translator=translate) -> None:
                 emit({"t": "steps", "pause": cut - ended, "listen": listened - cut,
                       "translate": translated - listened, "voice": now - translated, "total": now - ended})
 
-    threads = [threading.Thread(target=guard, args=(understand, heard, said), daemon=True),
+    threads = [threading.Thread(target=guard, args=(hear, heard, understood), daemon=True),
+               threading.Thread(target=guard, args=(understand, understood, said), daemon=True),
                threading.Thread(target=guard, args=(voice, said, None), daemon=True)]
     for thread in threads:
         thread.start()
     emit({"t": "ready"})
-    segmenter = None if only_voice else Segmenter(models.find, preset["silence"], preset["longest"])
     for line in lines:
         message = json.loads(line)
         if message.get("t") == "say":
@@ -494,10 +669,7 @@ def serve(lines, emit, make_models=Models, translator=translate) -> None:
                 said.put((piece, None))
         elif message.get("t") == "audio" and segmenter:
             pcm = np.frombuffer(base64.b64decode(message["d"]), "<i2").astype(np.float32) / 32768
-            utterance = segmenter.feed(pcm)
-            if utterance is not None:
-                now = time.monotonic()
-                heard.put((utterance, now - segmenter.waited, now))
+            heard.put((pcm, time.monotonic()))
     heard.put(None)
     for thread in threads:
         thread.join()

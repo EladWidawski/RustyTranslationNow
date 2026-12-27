@@ -70,7 +70,7 @@ flowchart LR
 | 🔵 **Google Gemini** | Bezpłatnie, z limitem | **78** | Bezpłatny klucz |
 | 🟢 **OpenAI** | Około $2 za godzinę | **13** | Klucz API |
 | 🟣 **Palabra AI** | Około $2.40 za godzinę | **Około 35** | Klucz API |
-| 🟠 **Na moim komputerze** | Bezpłatnie, bez limitu | **25** | Karta NVIDIA z 8 GB, 16 GB pamięci, 25 GB na dysku |
+| 🟠 **Na moim komputerze** | Bezpłatnie, bez limitu | **26** | Karta NVIDIA z 8 GB, 16 GB pamięci, 25 GB na dysku |
 
 > [!NOTE]
 > Klucz API to coś innego niż subskrypcja ChatGPT lub Gemini. W bezpłatnym planie Gemini firma Google może używać Twojego dźwięku do ulepszania swoich produktów. Jeśli w projekcie klucza rozliczenia są wyłączone, nie poniesiesz opłat. W silniku lokalnym nic, co mówisz, nie opuszcza komputera.

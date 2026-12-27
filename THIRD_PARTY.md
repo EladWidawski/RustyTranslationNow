@@ -14,6 +14,7 @@ The project's own code is covered by [LICENSE](LICENSE). These parts have their 
 | [TranslateGemma](https://ai.google.dev/gemma/terms) | Local translation | Gemma Terms of Use | Downloaded during local setup |
 | [ivrit.ai Whisper](https://huggingface.co/ivrit-ai/whisper-large-v3-turbo-ct2) | Hebrew recognition | Apache-2.0 | Downloaded during local setup |
 | [Chatterbox](https://github.com/resemble-ai/chatterbox) | Local voice | MIT. Its output carries an inaudible watermark | Downloaded during local setup |
+| [ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini-hf), by Zyphra | Local voice in Ukrainian and in the languages where it is clearer | Apache-2.0, its code MIT. The licenses of its parts are on its page | Downloaded during local setup |
 | [DictaBERT menaked](https://huggingface.co/dicta-il/dictabert-large-char-menaked), by Dicta | Hebrew vowel marks | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/). Used as [converted to ONNX](https://github.com/thewh1teagle/dicta-onnx) by thewh1teagle | Downloaded during local setup |
 | `core/voices` | The built-in man's and woman's voice | Computer voices made with Chatterbox, MIT. They are not recordings of a person | Included |
 | `core/speech` | The sentence of the full check | Computer voices made with Chatterbox, MIT | Included |

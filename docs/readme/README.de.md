@@ -70,7 +70,7 @@ flowchart LR
 | 🔵 **Google Gemini** | Kostenlos, mit Kontingent | **78** | Ein kostenloser Schlüssel |
 | 🟢 **OpenAI** | Etwa $2 pro Stunde | **13** | Ein API-Schlüssel |
 | 🟣 **Palabra AI** | Etwa $2.40 pro Stunde | **Etwa 35** | Ein API-Schlüssel |
-| 🟠 **Auf meinem Computer** | Kostenlos, ohne Kontingent | **25** | NVIDIA-Karte mit 8 GB, 16 GB Arbeitsspeicher, 25 GB Speicherplatz |
+| 🟠 **Auf meinem Computer** | Kostenlos, ohne Kontingent | **26** | NVIDIA-Karte mit 8 GB, 16 GB Arbeitsspeicher, 25 GB Speicherplatz |
 
 > [!NOTE]
 > Ein API-Schlüssel ist unabhängig von einem ChatGPT- oder Gemini-Abo. In der kostenlosen Stufe von Gemini darf Google dein Audio zur Verbesserung seiner Produkte nutzen. Ist die Abrechnung im Projekt des Schlüssels deaktiviert, entstehen keine Kosten. Mit der lokalen Engine verlässt nichts, was du sagst, deinen Computer.
