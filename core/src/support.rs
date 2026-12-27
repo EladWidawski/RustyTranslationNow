@@ -42,26 +42,30 @@ fn numbers(version: &str) -> Option<[u32; 3]> {
     parts.next().is_none().then_some(found)
 }
 
-/// Whether this program shows a dialog of Windows now, such as the one that chooses a file.
+/// Whether a dialog that chooses a file is on the screen now. Another file manager can take the place of the dialog
+/// of Windows and show it from its own process, so any window that belongs to `main`, our main window, counts too.
 #[cfg(windows)]
-pub fn dialog_open() -> bool {
+pub fn dialog_open(main: isize) -> bool {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetWindowThreadProcessId, IsWindowVisible};
-    unsafe extern "system" fn each(window: HWND, found: LPARAM) -> i32 {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetWindow, GetWindowThreadProcessId, IsWindowVisible, GW_OWNER};
+    unsafe extern "system" fn each(window: HWND, search: LPARAM) -> i32 {
+        let (main, found) = &mut *(search as *mut (isize, bool));
+        if IsWindowVisible(window) == 0 { return 1; }
         let (mut process, mut class) = (0u32, [0u16; 16]);
         GetWindowThreadProcessId(window, &mut process);
         let size = GetClassNameW(window, class.as_mut_ptr(), class.len() as i32).max(0) as usize;
-        let ours = process == std::process::id() && IsWindowVisible(window) != 0 && String::from_utf16_lossy(&class[..size]) == "#32770";
-        if ours { *(found as *mut bool) = true; }
-        !ours as i32
+        let ours = process == std::process::id();
+        *found = ours && String::from_utf16_lossy(&class[..size]) == "#32770"
+            || !ours && *main != 0 && GetWindow(window, GW_OWNER) as isize == *main;
+        !*found as i32
     }
-    let mut found = false;
-    unsafe { EnumWindows(Some(each), &mut found as *mut bool as LPARAM) };
-    found
+    let mut search = (main, false);
+    unsafe { EnumWindows(Some(each), &mut search as *mut (isize, bool) as LPARAM) };
+    search.1
 }
 
 #[cfg(not(windows))]
-pub fn dialog_open() -> bool {
+pub fn dialog_open(_main: isize) -> bool {
     true
 }
 
@@ -158,7 +162,7 @@ mod tests {
             std::fs::write(path, "").unwrap();
         }
         std::fs::remove_dir_all(&folder).unwrap();
-        assert!(!dialog_open());
+        assert!(!dialog_open(0));
     }
 
     #[test]

@@ -282,7 +282,12 @@ enum Ask { Save(&'static str), File, Folder }
 /// drive that does not answer. Then the user is told, and nothing waits for ever.
 fn choose(app: &AppHandle, ask: Ask, kind: &str) -> Answer<Option<std::path::PathBuf>> {
     let (tx, rx) = std::sync::mpsc::channel();
-    let mut dialog = app.dialog().file();
+    let (mut dialog, mut main) = (app.dialog().file(), 0);
+    if let Some(window) = app.get_webview_window("main") {
+        #[cfg(windows)]
+        { main = window.hwnd().map_or(0, |h| h.0 as isize); }
+        dialog = dialog.set_parent(&window);
+    }
     if !kind.is_empty() { dialog = dialog.add_filter(kind.to_uppercase(), &[kind]); }
     let answer = move |path: Option<tauri_plugin_dialog::FilePath>| { let _ = tx.send(path); };
     match ask {
@@ -297,7 +302,7 @@ fn choose(app: &AppHandle, ask: Ask, kind: &str) -> Answer<Option<std::path::Pat
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return Err("dialog".into()),
             Err(_) => {}
         }
-        seen = seen || support::dialog_open();
+        seen = seen || support::dialog_open(main);
         if !seen && start.elapsed().as_secs() >= 8 {
             log::error!("Windows did not open its file dialog");
             return Err("dialog".into());

@@ -84,4 +84,4 @@ Die App selbst fügt nur einen Bruchteil einer Sekunde hinzu. Der Rest ist der �
 
 ## 📜 Lizenz
 
-**Copyright © 2026 EladCo16. Alle Rechte vorbehalten.** Der Quellcode ist öffentlich, damit du ihn lesen und prüfen kannst. Du darfst die App kostenlos nutzen, aber den Code nicht für ein Konkurrenzprodukt verwenden, weiterverbreiten oder verkaufen. Die vollständigen Bedingungen stehen in [LICENSE](../../LICENSE). Für Komponenten Dritter gelten deren Lizenzen: [THIRD_PARTY.md](../../THIRD_PARTY.md).
+**Copyright © 2026 EladWidawski. Alle Rechte vorbehalten.** Der Quellcode ist öffentlich, damit du ihn lesen und prüfen kannst. Du darfst die App kostenlos nutzen, aber den Code nicht für ein Konkurrenzprodukt verwenden, weiterverbreiten oder verkaufen. Die vollständigen Bedingungen stehen in [LICENSE](../../LICENSE). Für Komponenten Dritter gelten deren Lizenzen: [THIRD_PARTY.md](../../THIRD_PARTY.md).

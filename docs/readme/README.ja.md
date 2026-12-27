@@ -84,4 +84,4 @@ flowchart LR
 
 ## 📜 ライセンス
 
-**Copyright © 2026 EladCo16. All rights reserved.** ソースコードは、読んで確認できるように公開しています。アプリは無料で使えますが、コードを競合製品の作成に使うこと、再配布や販売をすることはできません。条件の全文は [LICENSE](../../LICENSE) をご覧ください。サードパーティの部分にはそれぞれのライセンスが適用されます：[THIRD_PARTY.md](../../THIRD_PARTY.md)。
+**Copyright © 2026 EladWidawski. All rights reserved.** ソースコードは、読んで確認できるように公開しています。アプリは無料で使えますが、コードを競合製品の作成に使うこと、再配布や販売をすることはできません。条件の全文は [LICENSE](../../LICENSE) をご覧ください。サードパーティの部分にはそれぞれのライセンスが適用されます：[THIRD_PARTY.md](../../THIRD_PARTY.md)。

@@ -84,4 +84,4 @@ The app adds only a small fraction of a second. The rest is the translation serv
 
 ## 📜 License
 
-**Copyright © 2026 EladCo16. All rights reserved.** The source is public so that you can read it and check it. You may use the app for free, but you may not use the code to build a competing product, and you may not redistribute or sell it. The full terms are in [LICENSE](LICENSE). Third-party parts keep their own licenses: [THIRD_PARTY.md](THIRD_PARTY.md).
+**Copyright © 2026 EladWidawski. All rights reserved.** The source is public so that you can read it and check it. You may use the app for free, but you may not use the code to build a competing product, and you may not redistribute or sell it. The full terms are in [LICENSE](LICENSE). Third-party parts keep their own licenses: [THIRD_PARTY.md](THIRD_PARTY.md).

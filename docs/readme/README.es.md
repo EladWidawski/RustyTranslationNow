@@ -84,4 +84,4 @@ La app añade solo una pequeña fracción de segundo. El resto es el servicio de
 
 ## 📜 Licencia
 
-**Copyright © 2026 EladCo16. Todos los derechos reservados.** El código es público para que puedas leerlo y comprobarlo. Puedes usar la app gratis, pero no puedes usar el código para crear un producto competidor, ni redistribuirlo o venderlo. Las condiciones completas están en [LICENSE](../../LICENSE). Los componentes de terceros conservan sus licencias: [THIRD_PARTY.md](../../THIRD_PARTY.md).
+**Copyright © 2026 EladWidawski. Todos los derechos reservados.** El código es público para que puedas leerlo y comprobarlo. Puedes usar la app gratis, pero no puedes usar el código para crear un producto competidor, ni redistribuirlo o venderlo. Las condiciones completas están en [LICENSE](../../LICENSE). Los componentes de terceros conservan sus licencias: [THIRD_PARTY.md](../../THIRD_PARTY.md).

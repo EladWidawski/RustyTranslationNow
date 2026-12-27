@@ -84,4 +84,4 @@ L'application n'ajoute qu'une petite fraction de seconde. Le reste vient du serv
 
 ## 📜 Licence
 
-**Copyright © 2026 EladCo16. Tous droits réservés.** Le code source est public pour que vous puissiez le lire et le vérifier. Vous pouvez utiliser l'application gratuitement, mais pas utiliser le code pour créer un produit concurrent, ni le redistribuer ou le vendre. Conditions complètes : [LICENSE](../../LICENSE). Les composants tiers gardent leurs propres licences : [THIRD_PARTY.md](../../THIRD_PARTY.md).
+**Copyright © 2026 EladWidawski. Tous droits réservés.** Le code source est public pour que vous puissiez le lire et le vérifier. Vous pouvez utiliser l'application gratuitement, mais pas utiliser le code pour créer un produit concurrent, ni le redistribuer ou le vendre. Conditions complètes : [LICENSE](../../LICENSE). Les composants tiers gardent leurs propres licences : [THIRD_PARTY.md](../../THIRD_PARTY.md).

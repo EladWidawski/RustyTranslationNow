@@ -84,4 +84,4 @@ flowchart LR
 
 ## 📜 许可
 
-**Copyright © 2026 EladCo16。保留所有权利。** 源代码公开，供你阅读和检查。你可以免费使用本应用，但不得用这些代码开发竞争产品，也不得再分发或出售。完整条款见 [LICENSE](../../LICENSE)。第三方组件沿用各自的许可：[THIRD_PARTY.md](../../THIRD_PARTY.md)。
+**Copyright © 2026 EladWidawski。保留所有权利。** 源代码公开，供你阅读和检查。你可以免费使用本应用，但不得用这些代码开发竞争产品，也不得再分发或出售。完整条款见 [LICENSE](../../LICENSE)。第三方组件沿用各自的许可：[THIRD_PARTY.md](../../THIRD_PARTY.md)。

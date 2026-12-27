@@ -84,4 +84,4 @@ Sama aplikacja dodaje tylko ułamek sekundy. Reszta to usługa tłumaczenia, kt�
 
 ## 📜 Licencja
 
-**Copyright © 2026 EladCo16. Wszelkie prawa zastrzeżone.** Kod źródłowy jest publiczny, aby można go było przeczytać i sprawdzić. Z aplikacji można korzystać bezpłatnie, ale nie wolno używać kodu do tworzenia konkurencyjnego produktu, rozpowszechniać go ani sprzedawać. Pełne warunki: [LICENSE](../../LICENSE). Komponenty innych autorów mają własne licencje: [THIRD_PARTY.md](../../THIRD_PARTY.md).
+**Copyright © 2026 EladWidawski. Wszelkie prawa zastrzeżone.** Kod źródłowy jest publiczny, aby można go było przeczytać i sprawdzić. Z aplikacji można korzystać bezpłatnie, ale nie wolno używać kodu do tworzenia konkurencyjnego produktu, rozpowszechniać go ani sprzedawać. Pełne warunki: [LICENSE](../../LICENSE). Komponenty innych autorów mają własne licencje: [THIRD_PARTY.md](../../THIRD_PARTY.md).
