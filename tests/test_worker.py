@@ -35,6 +35,18 @@ class Models:
         yield b"\2\0", 24000
 
 
+class Marks(unittest.TestCase):
+    def test_marks_go_to_their_letters(self):
+        marks = worker.VowelMarks
+        self.assertEqual(len(marks.KINDS), 29)
+        # A start token, three letters and a space; then a Latin letter, which gets nothing.
+        places, kinds = [(0, 0), (0, 1), (1, 2), (2, 3), (3, 4), (4, 5)], [5, 12, 0, 1, 5, 5]
+        self.assertEqual(marks.join("שלו a", places, kinds, [1, 1, 0, 0, 0, 0]), "ש\u05c2\u05b9לו a")
+
+    def test_without_the_model_the_text_stays(self):
+        self.assertEqual(worker.hebrew_marks("שלום"), "שלום")
+
+
 def talk(sound, **config):
     out, step = [], SR // 25
     lines = [json.dumps({"source": "he", "target": "en", **config})]

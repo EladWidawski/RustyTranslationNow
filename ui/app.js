@@ -265,10 +265,10 @@ function keyBox(name) {
 }
 function localBox() {
   const done = A.installed;
-  const run = async () => {
+  const run = async name => {
     install = { percent: 0, text: "" };
     drawSettings();
-    try { await invoke("install_local"); }
+    try { await invoke(name); if (name === "install_marks") toast(t("marks_done")); }
     catch (e) {
       const code = String(e);
       if (code.includes("cancelled")) toast(t("install_cancelled"));
@@ -278,7 +278,7 @@ function localBox() {
     await reload();
     drawSettings();
   };
-  const pick = async () => { const r = await attempt(() => invoke("choose_folder")); if (r) { A.local_root = r.root; A.installed = r.installed; loadLocal(); } };
+  const pick = async () => { const r = await attempt(() => invoke("choose_folder")); if (r) { A.local_root = r.root; A.installed = r.installed; A.marks = r.marks; loadLocal(); } };
   const remove = async () => {
     if (!await ask(t("uninstall_q"), A.local_root, t("uninstall"))) return;
     await attempt(() => invoke("remove_local"));
@@ -291,7 +291,8 @@ function localBox() {
     note(done ? "" : t("install_note")),
     install
       ? el("div", {}, el("progress", { max: 100, value: install.percent }), el("p", { class: "quiet" }, el("code", {}, install.text)), button(t(install.stopping ? "stopping" : "cancel"), async () => { install.stopping = true; await invoke("cancel_install"); drawSettings(); }, false, install.stopping))
-      : el("div", { class: "line" }, done && el("b", { class: "ok" }, t("installed")), button(t(done ? "reinstall" : "install"), run, !done), done && button(t("uninstall"), remove)));
+      : el("div", { class: "line" }, done && el("b", { class: "ok" }, t("installed")), button(t(done ? "reinstall" : "install"), () => run("install_local"), !done), done && button(t("uninstall"), remove)),
+    done && !A.marks && !install && el("div", {}, note(t("marks_note")), button(t("marks_get"), () => run("install_marks"), true)));
 }
 
 const TABS = ["engine", "sound", "voice", "keys", "view", "more", "check"];

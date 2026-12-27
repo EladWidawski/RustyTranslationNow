@@ -18,6 +18,13 @@ use crate::settings::Settings;
 
 const PORT: u16 = 11_535; // our own Ollama, apart from one the user may already have. Another is used when this is taken
 const MODEL: &str = "translategemma:4b";
+/// Adds Hebrew vowel marks, so that the voice reads Hebrew correctly. Name, address and checksum.
+const MARKS: [(&str, &str, &str); 2] = [
+    ("tokenizer.json", "https://huggingface.co/dicta-il/dictabert-large-char-menaked/resolve/main/tokenizer.json",
+     "8e62e3b46c924e14fc32c749ef8944c311411ce9c4dc01c5b606953a169140ba"),
+    ("dicta-1.0.onnx", "https://github.com/thewh1teagle/dicta-onnx/releases/download/model-files-v1.0/dicta-1.0.onnx",
+     "b7ea5a8dbf4d2991d453480bb2666e66fb2bab7380323986cbbc447d6b7917db"),
+];
 const VERSION: u32 = 1;
 const MARKER: &str = "livetranslate-engine.json";
 const FILES: [(&str, &str); 3] = [
@@ -34,6 +41,32 @@ pub fn built_in(voice: &str) -> &'static [u8] {
 pub fn installed(root: &Path) -> bool {
     std::fs::read_to_string(root.join(MARKER)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok())
         .is_some_and(|v| v["version"] == VERSION && v["ready"] == true) && python(root).exists()
+}
+
+fn marks_folder(root: &Path) -> PathBuf {
+    root.join("models/marks")
+}
+
+pub fn marks_ready(root: &Path) -> bool {
+    MARKS.iter().all(|(name, ..)| marks_folder(root).join(name).exists())
+}
+
+/// A file gets its final name only when it is whole and its checksum fits.
+pub fn install_marks(root: &Path, progress: &(dyn Fn(&str) + Sync), cancel: &AtomicBool) -> Result<()> {
+    if !root.join(MARKER).exists() { bail!("local_missing"); }
+    let folder = marks_folder(root);
+    std::fs::create_dir_all(&folder)?;
+    for (name, url, sum) in MARKS {
+        let (file, part) = (folder.join(name), folder.join(format!("{name}.part")));
+        if file.exists() { continue; }
+        let done = download(url, &part, cancel, progress).and_then(|_| {
+            if hash(&part)? != sum { bail!("{name}: the download is damaged (checksum mismatch)"); }
+            Ok(std::fs::rename(&part, &file)?)
+        });
+        if done.is_err() { let _ = std::fs::remove_file(&part); }
+        done?;
+    }
+    Ok(())
 }
 
 fn python(root: &Path) -> PathBuf {
@@ -60,7 +93,7 @@ fn environment(root: &Path, port: u16) -> Vec<(&'static str, String)> {
          ("UV_PYTHON_PREFERENCE", "only-managed".into()), ("UV_NO_PROGRESS", "1".into()),
          ("HF_HOME", at("models/speech")), ("HF_HUB_DISABLE_TELEMETRY", "1".into()),
          ("OLLAMA_MODELS", at("models/translation")), ("OLLAMA_HOST", format!("127.0.0.1:{port}")),
-         ("LIVETRANSLATE_OLLAMA", format!("http://127.0.0.1:{port}")),
+         ("LIVETRANSLATE_OLLAMA", format!("http://127.0.0.1:{port}")), ("LIVETRANSLATE_MARKS", marks_folder(root).to_string_lossy().into_owned()),
          ("PYTHONUTF8", "1".into()), ("PYTHONIOENCODING", "utf-8".into())]
 }
 
@@ -280,6 +313,8 @@ pub fn install(root: &Path, progress: Progress, cancel: &AtomicBool) -> Result<(
     let (server, port) = start_ollama(root)?;
     run_tool(std::process::Command::new(exe(root.join("ollama/ollama"))).args(["pull", MODEL])
         .envs(environment(root, port)), &|t| progress(70, t), cancel)?;
+    progress(76, "Dicta");
+    install_marks(root, &|t| progress(78, t), cancel)?;
     progress(80, "Whisper, Chatterbox");
     run_tool(std::process::Command::new(python(root)).args(["-u", "worker.py", "--self-test"])
         .envs(environment(root, port)).current_dir(root), &|t| progress(90, t), cancel)?;
@@ -503,6 +538,11 @@ mod tests {
         let e = install(&root, &|_, _| {}, &AtomicBool::new(false)).unwrap_err();
         assert_eq!(e.to_string(), "not_empty");
         assert!(remove(&root).is_err() && root.join("photo.jpg").exists());
+        // Nor does the part that reads Hebrew, which counts only when both of its files are there.
+        assert_eq!(install_marks(&root, &|_| {}, &AtomicBool::new(false)).unwrap_err().to_string(), "local_missing");
+        std::fs::create_dir_all(marks_folder(&root)).unwrap();
+        std::fs::write(marks_folder(&root).join(MARKS[0].0), "x").unwrap();
+        assert!(!marks_ready(&root) && MARKS.iter().all(|m| m.2.len() == 64));
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

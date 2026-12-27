@@ -23,6 +23,7 @@ import numpy as np
 SR = 16000
 OLLAMA = os.environ.get("LIVETRANSLATE_OLLAMA", "http://127.0.0.1:11434")
 MODEL = "translategemma:4b"
+MARKS = os.environ.get("LIVETRANSLATE_MARKS", "")  # the folder of the model that adds Hebrew vowel marks
 TTS_CODES = {"pt-BR": "pt", "pt-PT": "pt", "zh-Hans": "zh", "zh-Hant": "zh"}
 WHISPER_CODES = {"pt-BR": "pt", "pt-PT": "pt", "zh-Hans": "zh", "zh-Hant": "zh",
                  "fil": "tl", "jv": "jw"}
@@ -136,6 +137,57 @@ def adapt(transformer, path) -> None:
             layer.weight += b @ a * scale
 
 
+class VowelMarks:
+    """Adds vowel marks to Hebrew, with Dicta's model: the voice learned Hebrew with them, and guesses without."""
+
+    DOT = "\u05bc"
+    VOWELS = [chr(c) for c in range(0x05B0, 0x05BC)]
+    # What each output stands for: nothing, a silent letter, then the marks.
+    KINDS = ["", "", DOT, *VOWELS, *map(DOT.__add__, VOWELS), "\u05c7", DOT + "\u05c7"]
+
+    def __init__(self, folder: str):
+        import onnxruntime
+        from tokenizers import Tokenizer
+
+        options = onnxruntime.SessionOptions()
+        options.intra_op_num_threads = 4  # leaves processor time for a game
+        self.letters = Tokenizer.from_file(os.path.join(folder, "tokenizer.json"))
+        self.model = onnxruntime.InferenceSession(os.path.join(folder, "dicta-1.0.onnx"), options,
+                                                  providers=["CPUExecutionProvider"])
+
+    def __call__(self, text: str) -> str:
+        text = re.sub("[\u05b0-\u05bd\u05c1\u05c2\u05c7]", "", text)
+        read = self.letters.encode(text)
+        ids = np.array([read.ids], np.int64)
+        kinds, shins = self.model.run(["nikud_logits", "shin_logits"], {
+            "input_ids": ids, "attention_mask": np.ones_like(ids), "token_type_ids": np.zeros_like(ids)})
+        return self.join(text, read.offsets, kinds[0].argmax(-1), shins[0].argmax(-1))
+
+    @classmethod
+    def join(cls, text: str, places, kinds, shins) -> str:
+        made = list(text)
+        for (start, end), kind, shin in zip(places, kinds, shins):
+            if end - start == 1 and "א" <= text[start] <= "ת":
+                made[start] += ("\u05c1\u05c2"[shin] if text[start] == "ש" else "") + cls.KINDS[kind]
+        return "".join(made)
+
+
+_marks = None
+
+
+def hebrew_marks(text: str) -> str:
+    """The text with vowel marks, or as it is when the model is missing or fails."""
+    global _marks
+    try:
+        if _marks is None:
+            _marks = VowelMarks(MARKS) if os.path.isdir(MARKS) else False
+        return _marks(text) if _marks else text
+    except Exception:
+        traceback.print_exc()
+        _marks = False
+        return text
+
+
 class Voice:
     """Chatterbox, heard while it is still being made: speech tokens are turned into sound in
     parts, and each part is blended into the one before it."""
@@ -145,8 +197,10 @@ class Voice:
 
     def __init__(self, tts, steps: int = 5, first: int = 24, next: int = 20):
         """`first` and `next` are the tokens in each part; 25 are one second of speech."""
+        import chatterbox.models.tokenizers.tokenizer as library
         import torch
 
+        library.add_hebrew_diacritics = hebrew_marks
         self.torch, self.tts, self.steps, self.sr = torch, tts, steps, int(tts.sr)
         self.first, self.next = first, next
         flow = tts.s3gen.flow.decoder
@@ -366,6 +420,8 @@ def serve(lines, emit, make_models=Models, translator=translate) -> None:
     models = make_models(config["source"], config.get("voice", ""), config.get("spare", ""), preset, only_voice, config.get("trained"))
     if getattr(models, "notice", ""):
         emit({"t": "notice", "text": models.notice})
+    if config["target"] == "he":
+        hebrew_marks("שלום")  # loading takes a moment. Better now than in the first sentence
     if not only_voice:
         translator("שלום" if config["source"] == "he" else "Hello", config["source"], config["target"])
     heard: queue.Queue = queue.Queue()

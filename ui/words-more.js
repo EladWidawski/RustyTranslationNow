@@ -2,6 +2,9 @@
 // tests/words.mjs checks that none is missing. {} is replaced by a value.
 const MORE = {
   de: {
+    marks_note: "Der Teil, der hebräische Vokalzeichen ergänzt, fehlt. Ohne ihn macht die Stimme von diesem PC im Hebräischen viele Fehler. Einmaliger Download von 1,2 GB, von Dicta.",
+    marks_get: "Laden und Hebräisch verbessern",
+    marks_done: "Die Vokalzeichen sind installiert. Die Stimme nutzt sie ab dem nächsten Start der Übersetzung.",
     saved_to: "Gespeichert: {}",
     e_dialog: "Windows hat das Dateifenster nicht geöffnet. Starte den PC neu und versuche es erneut.",
     vt_training: "Trainiere…",
@@ -153,6 +156,9 @@ const MORE = {
     e_limit: "Du hast dein Tageslimit erreicht.", e_busy: "Eine andere Aufgabe läuft noch.", e_running: "Beende zuerst die Übersetzung.", e_other: "Etwas ist schiefgelaufen.", open_settings: "Beheben", cap_hint: "Hier erscheinen Untertitel. Zum Verschieben ziehen.",
   },
   ja: {
+    marks_note: "ヘブライ語の母音記号を付ける部品がありません。ないと、このPCの音声はヘブライ語をよく読み間違えます。Dicta 製、1.2GB を一度だけダウンロードします。",
+    marks_get: "ダウンロードしてヘブライ語を改善",
+    marks_done: "母音記号の部品を入れました。次に翻訳を始めるときから使います。",
     saved_to: "保存しました：{}",
     e_dialog: "Windowsのファイル選択画面が開きませんでした。PCを再起動してもう一度試してください。",
     vt_training: "学習中…",
@@ -304,6 +310,9 @@ const MORE = {
     e_limit: "設定した1日の上限に達しました。", e_busy: "別の処理がまだ実行中です。", e_running: "先に翻訳を停止してください。", e_other: "問題が発生しました。", open_settings: "修正", cap_hint: "ここに字幕が表示されます。ドラッグで移動できます。",
   },
   pl: {
+    marks_note: "Brakuje części, która dodaje hebrajskie znaki samogłosek. Bez niej głos z tego komputera robi w hebrajskim wiele błędów. Jednorazowe pobranie 1,2 GB, autor: Dicta.",
+    marks_get: "Pobierz i popraw hebrajski",
+    marks_done: "Znaki samogłosek są zainstalowane. Głos użyje ich przy następnym uruchomieniu tłumaczenia.",
     saved_to: "Zapisano: {}",
     e_dialog: "System Windows nie otworzył okna plików. Uruchom komputer ponownie i spróbuj jeszcze raz.",
     vt_training: "Trenuję…",
@@ -455,6 +464,9 @@ const MORE = {
     e_limit: "Osiągnięto ustawiony limit dzienny.", e_busy: "Inne zadanie jeszcze trwa.", e_running: "Najpierw zatrzymaj tłumaczenie.", e_other: "Coś poszło nie tak.", open_settings: "Napraw", cap_hint: "Tu pojawią się napisy. Przeciągnij, aby przesunąć.",
   },
   ru: {
+    marks_note: "Нет компонента, который добавляет огласовки. Без него голос с этого компьютера часто ошибается на иврите. Одна загрузка, 1,2 ГБ, автор: Dicta.",
+    marks_get: "Загрузить и улучшить иврит",
+    marks_done: "Огласовки установлены. Голос будет использовать их со следующего запуска перевода.",
     saved_to: "Сохранено: {}",
     e_dialog: "Windows не открыл окно выбора файлов. Перезагрузите компьютер и попробуйте снова.",
     vt_training: "Обучаю…",
@@ -606,6 +618,9 @@ const MORE = {
     e_limit: "Достигнут заданный дневной лимит.", e_busy: "Другая задача ещё выполняется.", e_running: "Сначала остановите перевод.", e_other: "Что-то пошло не так.", open_settings: "Исправить", cap_hint: "Здесь появятся субтитры. Их можно перетащить.",
   },
   uk: {
+    marks_note: "Немає компонента, який додає огласовки. Без нього голос із цього комп'ютера часто помиляється на івриті. Одне завантаження, 1,2 ГБ, автор: Dicta.",
+    marks_get: "Завантажити й покращити іврит",
+    marks_done: "Огласовки встановлено. Голос використає їх із наступного запуску перекладу.",
     saved_to: "Збережено: {}",
     e_dialog: "Windows не відкрив вікно вибору файлів. Перезавантажте комп’ютер і спробуйте знову.",
     vt_training: "Навчаю…",

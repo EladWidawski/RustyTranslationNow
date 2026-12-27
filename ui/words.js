@@ -145,6 +145,9 @@ const WORDS = {
   rep_note: ["הדוח נשמר אצלך ולא נשלח לשום מקום. אין בו מפתחות, הקלטות או תמלול.", "The report stays with you and is not sent anywhere. It has no keys, recordings or transcript."],
   saved_to: ["נשמר: {}", "Saved: {}"],
   e_dialog: ["Windows לא פתח את חלון בחירת הקבצים. הפעל מחדש את המחשב ונסה שוב.", "Windows did not open its file window. Restart the computer and try again."],
+  marks_note: ["חסר הרכיב שמוסיף ניקוד. בלעדיו הקול מהמחשב טועה הרבה בעברית. הורדה חד-פעמית של 1.2GB, של דיקטה.", "The part that adds vowel marks is missing. Without it, the voice from this PC makes many mistakes in Hebrew. One download of 1.2 GB, made by Dicta."],
+  marks_get: ["הורד ושפר את העברית", "Download and improve Hebrew"],
+  marks_done: ["הניקוד מותקן. הקול ישתמש בו מההפעלה הבאה של התרגום.", "Vowel marks are installed. The voice uses them the next time you start translating."],
   voice: ["הקול שלי", "My voice"], voice_note: ["הקלטה של 12 שניות גורמת לתרגום להישמע כמוך. היא נשמרת רק כאן. הקלט רק את עצמך.", "A 12 second recording makes the translation sound like you. It stays here. Record only yourself."], record: ["הקלט 12 שניות", "Record 12 seconds"], recording: ["מקליט, דבר ברצף…", "Recording, keep talking…"], voice_del: ["מחק הקלטה", "Delete recording"], voice_ok: ["ההקלטה נשמרה.", "The recording is saved."], quiet: ["כמעט לא נשמע קול. קרב את המיקרופון ונסה שוב.", "Almost no sound. Move closer and try again."],
   glossary: ["מילון אישי", "Personal dictionary"], glossary_note: ["שמות, כינויים ומונחים, שורה לכל מילה: מקור = תרגום", "Names, nicknames and terms, one per line: word = replacement"], save: ["שמור", "Save"], saved: ["נשמר.", "Saved."],
 

@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-from worker import SR, Voice, adapter_places, adapt, speech_share
+from worker import SR, Voice, adapter_places, adapt, hebrew_marks, speech_share
 
 RANK, SCALE = 16, 2.0
 RATE = 1e-4
@@ -140,7 +140,8 @@ class Trainer:
         voice.use_voice(reference)
         clips = {"before": self.sample(voice, lines, "before")}
         data = self.prepare(tts, lines, reference)
-        mark = hashlib.sha256(json.dumps([lines, RANK, RATE]).encode()).hexdigest()
+        # Work that began on Hebrew without vowel marks does not continue with them.
+        mark = hashlib.sha256(json.dumps([lines, RANK, RATE, hebrew_marks("שלום")]).encode()).hexdigest()
         best = self.train(tts, data, mark)
         self.phase("compare")
         adapt(tts.t3.tfmr, self.folder / "adapter.safetensors")

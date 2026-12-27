@@ -73,6 +73,7 @@ fn load(state: State<App>) -> Value {
         "mode": state.shared.mode.load(Relaxed),
         "lines": state.transcript.lock().unwrap().lines,
         "installed": local::installed(&s.local_root()),
+        "marks": local::marks_ready(&s.local_root()),
         "installing": state.installing.load(Relaxed),
         "local_root": s.local_root(),
         "portable": settings::portable().is_some(),
@@ -415,7 +416,24 @@ fn choose_folder(app: AppHandle, state: State<App>) -> Answer<Value> {
         change(app.clone(), app.state(), json!({"local_dir": root}))?;
     }
     let root = state.shared.settings.read().unwrap().local_root();
-    Ok(json!({"root": root, "installed": local::installed(&root)}))
+    Ok(json!({"root": root, "installed": local::installed(&root), "marks": local::marks_ready(&root)}))
+}
+
+/// Only the part that reads Hebrew, for an engine that was installed before it was added.
+#[tauri::command(async)]
+fn install_marks(app: AppHandle, state: State<App>) -> Answer<()> {
+    if state.installing.swap(true, Relaxed) {
+        return Err("busy".into());
+    }
+    state.cancel.store(false, Relaxed);
+    let root = state.shared.settings.read().unwrap().local_root();
+    let result = local::install_marks(&root, &|text| {
+        let done: f64 = text.split(' ').next().and_then(|n| n.parse().ok()).unwrap_or(0.0);
+        tell(&app, "install", json!({"percent": (done / 11.66).min(100.0) as u8, "text": text}))
+    }, &state.cancel).map_err(|e| format!("{e:#}"));
+    state.installing.store(false, Relaxed);
+    if let Err(e) = &result { log::error!("Hebrew vowel marks: {e}"); }
+    result
 }
 
 #[tauri::command(async)]
@@ -716,7 +734,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(state)
         .invoke_handler(tauri::generate_handler![load, change, save_key, devices, levels, usage, start, stop, set_mode,
-            clear_text, save_text, check_computer, full_check, rename_mic, check_local, choose_folder, install_local, cancel_install,
+            clear_text, save_text, check_computer, full_check, rename_mic, check_local, choose_folder, install_local, install_marks, cancel_install,
             remove_local, record_voice, delete_voice, save_profile, open, copy, hear_voice, check_update, save_report,
             my_voice, voice_line, voice_stop, voice_forget, voice_hear, voice_train, voice_export, voice_import, voice_delete])
         .setup(move |app| {
