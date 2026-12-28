@@ -2,6 +2,8 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-3b4a9c?style=for-the-badge" alt="Windows 10 | 11">
+  <img src="https://img.shields.io/badge/macOS-14.2%2B-4c5fd0?style=for-the-badge" alt="macOS 14.2+">
+  <img src="https://img.shields.io/badge/Linux-x86__64-2f8f6b?style=for-the-badge" alt="Linux x86_64">
   <img src="https://img.shields.io/badge/Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
   <img src="https://img.shields.io/badge/languages-78-2f8f6b?style=for-the-badge" alt="78 languages">
   <img src="https://img.shields.io/badge/license-all%20rights%20reserved-9c2f5c?style=for-the-badge" alt="All rights reserved">
@@ -21,7 +23,7 @@
 </p>
 
 <h3 align="center">Sprich deine Sprache, und auf Discord, Zoom oder im Spiel hört man dich in der eigenen.</h3>
-<p align="center">Kostenlos für den privaten Gebrauch, für Windows 10 und 11. Die App läuft auf deinem Computer, ohne einen Server von uns dazwischen.</p>
+<p align="center">Kostenlos für den privaten Gebrauch, für Windows, Mac und Linux. Die App läuft auf deinem Computer, ohne einen Server von uns dazwischen.</p>
 
 <p align="center"><img src="../../docs/screenshot.png" alt="RustyTranslationNow" width="820"></p>
 
@@ -55,14 +57,25 @@ flowchart LR
 
 ## 🚀 Installation
 
-1. Lade das Installationsprogramm unter [**Releases**](../../../../releases) herunter und starte es. Die App heißt **RustyTranslationNow**. Lieber ohne Installation? Das **portable** ZIP speichert seine Daten im eigenen Ordner.
-2. Installiere das kostenlose virtuelle Mikrofon [**VB-CABLE**](https://vb-audio.com/Cable/) als Administrator und starte neu.
+1. Lade die Datei für dein System unter [**Releases**](../../../../releases) herunter:
+
+   | System | Datei | Installation |
+   |---|---|---|
+   | 🪟 **Windows** 10, 11 | `x64-setup.exe` | Starte sie. Lieber ohne Installation? Das **portable** ZIP speichert seine Daten im eigenen Ordner |
+   | 🍎 **Mac**, macOS 14.2 oder neuer | `universal.dmg` | Öffne es und ziehe die App nach **Applications** |
+   | 🐧 **Linux**, 64-bit | `amd64.deb` oder `amd64.AppImage` | Öffne die `.deb` mit der Softwareverwaltung, oder mache das `.AppImage` ausführbar und starte es |
+
+2. Virtuelles Mikrofon. **Windows und Mac:** Installiere das kostenlose [**VB-CABLE**](https://vb-audio.com/Cable/) als Administrator und starte neu. **Linux:** Nichts zu installieren, die App erstellt es selbst.
 3. Öffne **Settings > Engine**, wähle eine Engine und füge ihren Schlüssel ein.
 4. Öffne **Computer check**. Die Prüfung testet alles Nötige und sagt, was zu beheben ist.
-5. Öffne in Discord **Einstellungen > Sprache & Video > Eingabegerät** und wähle **CABLE Output** (**Rusty Mic**). Schalte dort die Rauschunterdrückung aus.
+5. Öffne in Discord **Einstellungen > Sprache & Video > Eingabegerät** und wähle das virtuelle Mikrofon: **CABLE Output** oder **Rusty Mic** unter Windows, **VB-Cable** am Mac, **Rusty-Mic** unter Linux. Schalte dort die Rauschunterdrückung aus.
 
 > [!WARNING]
 > Das Installationsprogramm ist nicht signiert, daher kann Windows warnen. Wähle **Weitere Informationen** und dann **Trotzdem ausführen**. Mit `SHA256SUMS.txt` lässt sich die Datei prüfen.
+>
+> **Mac:** Blockiert macOS die App, öffne **Systemeinstellungen > Datenschutz & Sicherheit** und wähle **Dennoch öffnen**. Erlaube das Mikrofon und für Tastenkürzel die **Eingabeüberwachung**.
+>
+> **Linux:** In einer X11-Sitzung funktionieren Tastenkürzel auch in Spielen. Unter Wayland funktionieren sie nur über manchen Programmen.
 
 ## 🧠 Engines
 
@@ -75,6 +88,8 @@ flowchart LR
 
 > [!NOTE]
 > Ein API-Schlüssel ist unabhängig von einem ChatGPT- oder Gemini-Abo. In der kostenlosen Stufe von Gemini darf Google dein Audio zur Verbesserung seiner Produkte nutzen. Ist die Abrechnung im Projekt des Schlüssels deaktiviert, entstehen keine Kosten. Mit der lokalen Engine verlässt nichts, was du sagst, deinen Computer.
+>
+> **Auf meinem Computer** braucht Windows oder Linux. Ein Mac hat keine NVIDIA-Karte, nutze dort eine Cloud-Engine. Unter Linux ist diese Engine neu und wurde noch nicht mit einer echten NVIDIA-Karte ausprobiert.
 
 ## ⏱️ Zur Verzögerung
 

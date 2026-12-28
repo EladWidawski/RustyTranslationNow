@@ -4,6 +4,8 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-3b4a9c?style=for-the-badge" alt="Windows 10 | 11">
+  <img src="https://img.shields.io/badge/macOS-14.2%2B-4c5fd0?style=for-the-badge" alt="macOS 14.2+">
+  <img src="https://img.shields.io/badge/Linux-x86__64-2f8f6b?style=for-the-badge" alt="Linux x86_64">
   <img src="https://img.shields.io/badge/Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
   <img src="https://img.shields.io/badge/languages-78-2f8f6b?style=for-the-badge" alt="78 languages">
   <img src="https://img.shields.io/badge/license-all%20rights%20reserved-9c2f5c?style=for-the-badge" alt="All rights reserved">
@@ -23,7 +25,7 @@
 </p>
 
 <h3 align="center">מדברים בשפה שלך, ובדיסקורד, בזום או במשחק שומעים אותך בשפה שלהם.</h3>
-<p align="center">חינם לשימוש אישי, ל-Windows 10 ו-11. התוכנה רצה על המחשב שלך, ואין שרת שלנו באמצע.</p>
+<p align="center">חינם לשימוש אישי, ל-Windows, ל-Mac ול-Linux. התוכנה רצה על המחשב שלך, ואין שרת שלנו באמצע.</p>
 
 <p align="center"><img src="../../docs/screenshot.png" alt="RustyTranslationNow" width="820"></p>
 
@@ -57,14 +59,25 @@ flowchart LR
 
 ## 🚀 התקנה
 
-1. מורידים את קובץ ההתקנה מ-[**Releases**](../../../../releases) ומפעילים. שם התוכנה הוא **RustyTranslationNow**. בלי התקנה? יש קובץ ZIP **נייד**, ששומר את הנתונים בתיקייה שלו.
-2. מתקינים כמנהל את המיקרופון הווירטואלי החינמי [**VB-CABLE**](https://vb-audio.com/Cable/) ומפעילים מחדש את המחשב.
+1. מורידים מ-[**Releases**](../../../../releases) את הקובץ שמתאים למערכת:
+
+   | מערכת | קובץ | איך מתקינים |
+   |---|---|---|
+   | 🪟 **Windows** 10, 11 | `x64-setup.exe` | מפעילים את הקובץ. בלי התקנה? יש קובץ ZIP **נייד**, ששומר את הנתונים בתיקייה שלו |
+   | 🍎 **Mac**, macOS 14.2 ומעלה | `universal.dmg` | פותחים וגוררים את התוכנה ל-**Applications** |
+   | 🐧 **Linux**, 64-bit | `amd64.deb` או `amd64.AppImage` | פותחים את קובץ ה-`.deb` במרכז התוכנות, או מסמנים את ה-`.AppImage` כקובץ הפעלה ומפעילים |
+
+2. מיקרופון וירטואלי. **Windows ו-Mac:** מתקינים כמנהל את [**VB-CABLE**](https://vb-audio.com/Cable/) החינמי ומפעילים מחדש את המחשב. **Linux:** אין מה להתקין, התוכנה יוצרת אותו לבד.
 3. פותחים **הגדרות > מנוע תרגום**, בוחרים מנוע ומדביקים את המפתח שלו.
 4. פותחים **בדיקת מחשב**. היא בודקת את כל מה שהתוכנה צריכה ואומרת מה לתקן.
-5. בדיסקורד: **הגדרות > קול ווידאו > התקן קלט**, ובוחרים **CABLE Output** (**Rusty Mic**). מכבים שם את סינון הרעשים.
+5. בדיסקורד: **הגדרות > קול ווידאו > התקן קלט**, ובוחרים את המיקרופון הווירטואלי: **CABLE Output** או **Rusty Mic** ב-Windows, **VB-Cable** ב-Mac, **Rusty-Mic** ב-Linux. מכבים שם את סינון הרעשים.
 
 > [!WARNING]
 > קובץ ההתקנה לא חתום דיגיטלית, ולכן Windows עלול להציג אזהרה. לוחצים **מידע נוסף** ואז **הפעל בכל זאת**. אפשר לאמת את הקובץ בעזרת `SHA256SUMS.txt`.
+>
+> **Mac:** אם macOS חוסם את התוכנה, פותחים **הגדרות המערכת > פרטיות ואבטחה** ובוחרים **פתח בכל זאת**. מאשרים את המיקרופון, ואת **ניטור קלט** בשביל קיצורי המקלדת.
+>
+> **Linux:** קיצורי המקלדת עובדים בתוך משחקים במצב X11. במצב Wayland הם עובדים רק מעל חלק מהתוכנות.
 
 ## 🧠 מנועי תרגום
 
@@ -77,6 +90,8 @@ flowchart LR
 
 > [!NOTE]
 > מפתח API הוא לא מנוי ChatGPT או Gemini. במסלול החינמי של Gemini, גוגל רשאית להשתמש בקול לשיפור מוצריה. אם לא מחברים אמצעי תשלום לפרויקט של המפתח, לא מחויבים. במנוע המקומי הקול לא יוצא מהמחשב.
+>
+> **במחשב שלי** דורש Windows או Linux. ב-Mac אין כרטיס NVIDIA, ולכן משתמשים שם במנוע ענן. ב-Linux המנוע הזה חדש, ועוד לא נוסה על כרטיס NVIDIA אמיתי.
 
 ## ⏱️ על ההשהיה
 

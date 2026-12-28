@@ -72,13 +72,15 @@ jobs:
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=speakers sink_properties=device.description=Speakers
           pactl set-default-sink speakers
-          cargo test -p lt-core --locked virtual_mic -- --ignored --test-threads=1 --skip key_is_kept 2>&1 | tee -a run.log
-          dbus-run-session -- bash -c 'echo -n test | gnome-keyring-daemon --unlock --components=secrets >/dev/null; cargo test -p lt-core --locked key_is_kept -- --ignored' 2>&1 | tee -a run.log
+          cargo test -p lt-core --lib --locked virtual_mic -- --ignored --test-threads=1 --skip key_is_kept 2>&1 | tee -a run.log
+          dbus-run-session -- bash -c 'echo -n test | gnome-keyring-daemon --unlock --components=secrets >/dev/null; cargo test -p lt-core --lib --locked key_is_kept -- --ignored' 2>&1 | tee -a run.log
           cargo test -p lt-core --locked --no-run
-          xvfb-run -a bash -c '(sleep 6; xdotool keydown ctrl keydown alt keydown m; sleep 2; xdotool keyup m keyup alt keyup ctrl) & cargo test -p lt-core --locked live_keys -- --ignored' 2>&1 | tee -a run.log
+          xvfb-run -a bash -c '(sleep 6; xdotool keydown ctrl keydown alt keydown m; sleep 2; xdotool keyup m keyup alt keyup ctrl) & cargo test -p lt-core --lib --locked live_keys -- --ignored' 2>&1 | tee -a run.log
       - name: Build
+        if: always()
         run: npx --yes @tauri-apps/cli@2 build --bundles deb,appimage 2>&1 | tee -a run.log
       - name: The installed program and the AppImage start and stay open
+        if: always()
         run: |
           mkdir -p dist shots
           cp target/release/bundle/deb/*.deb target/release/bundle/appimage/*.AppImage dist/
@@ -101,7 +103,7 @@ jobs:
           cat ~/.local/share/RustyTranslationNow/app.log | tee -a run.log
       - name: What went wrong
         if: failure()
-        run: echo "::error::$(tail -c 3500 run.log | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+        run: echo "::error::$(grep -avE '\.\.\. ok$|Compiling|Downloaded' run.log | tail -c 3500 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
       - name: What was seen
         run: echo "::notice::$(grep -aE 'test result|window open|sentences|ERROR|WARN' run.log | tail -30 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
       - uses: actions/upload-artifact@v4
@@ -125,13 +127,14 @@ jobs:
       - name: Tests
         run: |
           cargo test -p lt-core --locked 2>&1 | tee -a run.log
-          cargo test -p lt-core --locked key_is_kept -- --ignored 2>&1 | tee -a run.log
+          cargo test -p lt-core --lib --locked key_is_kept -- --ignored 2>&1 | tee -a run.log
       - name: Sound through a virtual microphone (needs a permission that this computer may not give)
         continue-on-error: true
         run: |
-          brew install --cask blackhole-2ch
+          brew install --cask vb-cable
           sudo killall coreaudiod || true; sleep 5
-          cargo test -p lt-core --locked live_sound -- --ignored 2>&1 | tee sound.log
+          cargo test -p lt-core --lib --locked live_sound -- --ignored 2>&1 | tee sound.log
+          cargo test -p lt-core --lib --locked live_what -- --ignored 2>&1 | tee -a sound.log
       - name: Build for both kinds of Mac
         run: |
           rustup target add x86_64-apple-darwin aarch64-apple-darwin

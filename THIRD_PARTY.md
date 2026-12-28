@@ -4,7 +4,7 @@ The project's own code is covered by [LICENSE](LICENSE). These parts have their 
 
 | Part | Used for | Terms | How it arrives |
 |---|---|---|---|
-| [VB-CABLE](https://vb-cable.com) by VB-Audio | Virtual microphone | Donationware. If you find it useful, please support its author | The user downloads it |
+| [VB-CABLE](https://vb-cable.com) by VB-Audio | Virtual microphone on Windows and Mac | Donationware. If you find it useful, please support its author | The user downloads it |
 | Rust crates listed in `Cargo.lock` (Tauri, cpal, tokio and others) | The program | Mostly MIT or Apache-2.0, see each crate | Compiled in |
 | [RNNoise](https://github.com/xiph/rnnoise) through nnnoiseless | Noise removal | BSD-3-Clause | Compiled in |
 | [Rubik](https://github.com/googlefonts/rubik) | Font | OFL-1.1, see `ui/fonts/OFL.txt` | Included |

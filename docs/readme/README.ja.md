@@ -2,6 +2,8 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-3b4a9c?style=for-the-badge" alt="Windows 10 | 11">
+  <img src="https://img.shields.io/badge/macOS-14.2%2B-4c5fd0?style=for-the-badge" alt="macOS 14.2+">
+  <img src="https://img.shields.io/badge/Linux-x86__64-2f8f6b?style=for-the-badge" alt="Linux x86_64">
   <img src="https://img.shields.io/badge/Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
   <img src="https://img.shields.io/badge/languages-78-2f8f6b?style=for-the-badge" alt="78 languages">
   <img src="https://img.shields.io/badge/license-all%20rights%20reserved-9c2f5c?style=for-the-badge" alt="All rights reserved">
@@ -21,7 +23,7 @@
 </p>
 
 <h3 align="center">自分の言語で話すだけ。Discord、Zoom、ゲームの相手には相手の言語で届きます。</h3>
-<p align="center">個人利用は無料。Windows 10 / 11 対応。お使いのパソコン上で動作し、当方のサーバーは経由しません。</p>
+<p align="center">個人利用は無料。Windows、Mac、Linux 対応。お使いのパソコン上で動作し、当方のサーバーは経由しません。</p>
 
 <p align="center"><img src="../../docs/screenshot.png" alt="RustyTranslationNow" width="820"></p>
 
@@ -55,14 +57,25 @@ flowchart LR
 
 ## 🚀 インストール
 
-1. [**Releases**](../../../../releases) からインストーラーをダウンロードして実行します。アプリ名は **RustyTranslationNow** です。 インストールしたくない場合は**ポータブル版**ZIPがあります。データは同じフォルダーに保存されます。
-2. 無料の仮想マイク [**VB-CABLE**](https://vb-audio.com/Cable/) を管理者としてインストールし、再起動します。
+1. [**Releases**](../../../../releases) からお使いのシステム用のファイルをダウンロードします。
+
+   | システム | ファイル | インストール方法 |
+   |---|---|---|
+   | 🪟 **Windows** 10, 11 | `x64-setup.exe` | 実行します。インストールしたくない場合は**ポータブル版**ZIPがあります。データは同じフォルダーに保存されます |
+   | 🍎 **Mac**, macOS 14.2 以降 | `universal.dmg` | 開いてアプリを **Applications** にドラッグします |
+   | 🐧 **Linux**, 64-bit | `amd64.deb` または `amd64.AppImage` | `.deb` をソフトウェアセンターで開くか、`.AppImage` に実行権限を付けて実行します |
+
+2. 仮想マイク。**Windows と Mac:** 無料の [**VB-CABLE**](https://vb-audio.com/Cable/) を管理者としてインストールし、再起動します。**Linux:** インストール不要です。アプリが自動で作成します。
 3. **Settings > Engine** を開き、エンジンを選んでキーを貼り付けます。
 4. **Computer check** を開きます。必要なものをすべて確認し、直すべき点を示します。
-5. Discord で **設定 > 音声・ビデオ > 入力デバイス** を開き、**CABLE Output** (**Rusty Mic**) を選びます。そこのノイズ抑制はオフにします。
+5. Discord で **設定 > 音声・ビデオ > 入力デバイス** を開き、仮想マイクを選びます（Windows は **CABLE Output** または **Rusty Mic**、Mac は **VB-Cable**、Linux は **Rusty-Mic**）。そこのノイズ抑制はオフにします。
 
 > [!WARNING]
 > インストーラーにはコード署名がないため、Windows が警告を表示する場合があります。**詳細情報**、**実行** の順に選んでください。`SHA256SUMS.txt` でファイルを検証できます。
+>
+> **Mac:** macOS がアプリをブロックした場合は、**システム設定 > プライバシーとセキュリティ** で **このまま開く** を選びます。マイクと、ショートカット用の **入力監視** を許可してください。
+>
+> **Linux:** X11 セッションではゲーム中もショートカットが使えます。Wayland では一部のプログラムの上でのみ動作します。
 
 ## 🧠 翻訳エンジン
 
@@ -75,6 +88,8 @@ flowchart LR
 
 > [!NOTE]
 > API キーは ChatGPT や Gemini のサブスクリプションとは別のものです。Gemini の無料枠では、Google が音声を製品の改善に使用する場合があります。キーのプロジェクトで課金が無効なら、請求は発生しません。ローカルエンジンでは、話した内容がパソコンの外に出ることはありません。
+>
+> **自分のパソコン** には Windows または Linux が必要です。Mac には NVIDIA カードがないため、クラウドエンジンを使ってください。Linux でのこのエンジンは新しく、実際の NVIDIA カードではまだ試していません。
 
 ## ⏱️ 遅延について
 

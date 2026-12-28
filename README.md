@@ -2,6 +2,8 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-3b4a9c?style=for-the-badge" alt="Windows 10 | 11">
+  <img src="https://img.shields.io/badge/macOS-14.2%2B-4c5fd0?style=for-the-badge" alt="macOS 14.2+">
+  <img src="https://img.shields.io/badge/Linux-x86__64-2f8f6b?style=for-the-badge" alt="Linux x86_64">
   <img src="https://img.shields.io/badge/Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
   <img src="https://img.shields.io/badge/languages-78-2f8f6b?style=for-the-badge" alt="78 languages">
   <img src="https://img.shields.io/badge/license-all%20rights%20reserved-9c2f5c?style=for-the-badge" alt="All rights reserved">
@@ -21,7 +23,7 @@
 </p>
 
 <h3 align="center">Speak your language. People on Discord, Zoom or in a game hear you in theirs.</h3>
-<p align="center">Free for personal use, for Windows 10 and 11. It runs on your computer, and there is no server of ours in the middle.</p>
+<p align="center">Free for personal use, for Windows, Mac and Linux. It runs on your computer, and there is no server of ours in the middle.</p>
 
 <p align="center"><img src="docs/screenshot.png" alt="RustyTranslationNow" width="820"></p>
 
@@ -55,14 +57,25 @@ flowchart LR
 
 ## 🚀 Install
 
-1. Download the installer from [**Releases**](../../releases) and run it. The app is called **RustyTranslationNow**. No installation wanted? Take the **portable** ZIP: it keeps its data in its own folder.
-2. Install the free virtual microphone [**VB-CABLE**](https://vb-audio.com/Cable/) as administrator, then restart.
+1. Download the file for your system from [**Releases**](../../releases):
+
+   | System | File | How to install |
+   |---|---|---|
+   | 🪟 **Windows** 10, 11 | `x64-setup.exe` | Run it. No installation wanted? Take the **portable** ZIP: it keeps its data in its own folder |
+   | 🍎 **Mac**, macOS 14.2 or newer | `universal.dmg` | Open it and drag the app to **Applications** |
+   | 🐧 **Linux**, 64-bit | `amd64.deb` or `amd64.AppImage` | Open the `.deb` with your software center, or make the `.AppImage` executable and run it |
+
+2. Virtual microphone. **Windows and Mac:** install the free [**VB-CABLE**](https://vb-audio.com/Cable/) as administrator, then restart. **Linux:** nothing to install, the app makes it by itself.
 3. Open **Settings > Engine**, choose an engine and paste its key.
 4. Open **Computer check**. It tests everything the app needs and says what to fix.
-5. In Discord, open **Settings > Voice & Video > Input device** and choose **CABLE Output** (**Rusty Mic**). Turn off noise suppression there.
+5. In Discord, open **Settings > Voice & Video > Input device** and choose the virtual microphone: **CABLE Output** or **Rusty Mic** on Windows, **VB-Cable** on Mac, **Rusty-Mic** on Linux. Turn off noise suppression there.
 
 > [!WARNING]
 > The installer is not code-signed, so Windows may show a warning. Choose **More info**, then **Run anyway**. `SHA256SUMS.txt` lets you verify the file.
+>
+> **Mac:** if macOS blocks the app, open **System Settings > Privacy & Security** and choose **Open Anyway**. Allow the microphone, and **Input Monitoring** for the hotkeys.
+>
+> **Linux:** hotkeys work inside games in an X11 session. In Wayland they work only above some programs.
 
 ## 🧠 Engines
 
@@ -75,6 +88,8 @@ flowchart LR
 
 > [!NOTE]
 > An API key is separate from a ChatGPT or Gemini subscription. On Gemini's free tier, Google may use your audio to improve its products. If billing is off on the key's project, you are not charged. With the local engine, nothing you say leaves your computer.
+>
+> **On my computer** needs Windows or Linux. A Mac has no NVIDIA card, so use a cloud engine there. On Linux this engine is new and was not yet tried on a real NVIDIA card.
 
 ## ⏱️ About the delay
 

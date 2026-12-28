@@ -2,6 +2,8 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-3b4a9c?style=for-the-badge" alt="Windows 10 | 11">
+  <img src="https://img.shields.io/badge/macOS-14.2%2B-4c5fd0?style=for-the-badge" alt="macOS 14.2+">
+  <img src="https://img.shields.io/badge/Linux-x86__64-2f8f6b?style=for-the-badge" alt="Linux x86_64">
   <img src="https://img.shields.io/badge/Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
   <img src="https://img.shields.io/badge/languages-78-2f8f6b?style=for-the-badge" alt="78 languages">
   <img src="https://img.shields.io/badge/license-all%20rights%20reserved-9c2f5c?style=for-the-badge" alt="All rights reserved">
@@ -21,7 +23,7 @@
 </p>
 
 <h3 align="center">Parlez votre langue : sur Discord, Zoom ou en jeu, on vous entend dans la sienne.</h3>
-<p align="center">Gratuit pour un usage personnel, pour Windows 10 et 11. L'application tourne sur votre ordinateur, sans serveur à nous entre les deux.</p>
+<p align="center">Gratuit pour un usage personnel, pour Windows, Mac et Linux. L'application tourne sur votre ordinateur, sans serveur à nous entre les deux.</p>
 
 <p align="center"><img src="../../docs/screenshot.png" alt="RustyTranslationNow" width="820"></p>
 
@@ -55,14 +57,25 @@ flowchart LR
 
 ## 🚀 Installation
 
-1. Téléchargez l'installateur depuis [**Releases**](../../../../releases) et lancez-le. L'application s'appelle **RustyTranslationNow**. Sans installation ? Le ZIP **portable** garde ses données dans son propre dossier.
-2. Installez en tant qu'administrateur le micro virtuel gratuit [**VB-CABLE**](https://vb-audio.com/Cable/), puis redémarrez.
+1. Téléchargez le fichier pour votre système depuis [**Releases**](../../../../releases) :
+
+   | Système | Fichier | Installation |
+   |---|---|---|
+   | 🪟 **Windows** 10, 11 | `x64-setup.exe` | Lancez-le. Sans installation ? Le ZIP **portable** garde ses données dans son propre dossier |
+   | 🍎 **Mac**, macOS 14.2 ou plus récent | `universal.dmg` | Ouvrez-le et glissez l'application dans **Applications** |
+   | 🐧 **Linux**, 64-bit | `amd64.deb` ou `amd64.AppImage` | Ouvrez le `.deb` avec votre logithèque, ou rendez l'`.AppImage` exécutable et lancez-la |
+
+2. Micro virtuel. **Windows et Mac :** installez en tant qu'administrateur le [**VB-CABLE**](https://vb-audio.com/Cable/) gratuit, puis redémarrez. **Linux :** rien à installer, l'application le crée elle-même.
 3. Ouvrez **Settings > Engine**, choisissez un moteur et collez sa clé.
 4. Ouvrez **Computer check**. Le test vérifie tout ce dont l'application a besoin et indique quoi corriger.
-5. Dans Discord, ouvrez **Paramètres > Voix et vidéo > Périphérique d'entrée** et choisissez **CABLE Output** (**Rusty Mic**). Désactivez-y la suppression du bruit.
+5. Dans Discord, ouvrez **Paramètres > Voix et vidéo > Périphérique d'entrée** et choisissez le micro virtuel : **CABLE Output** ou **Rusty Mic** sous Windows, **VB-Cable** sur Mac, **Rusty-Mic** sous Linux. Désactivez-y la suppression du bruit.
 
 > [!WARNING]
 > L'installateur n'est pas signé, Windows peut donc afficher un avertissement. Choisissez **Informations complémentaires**, puis **Exécuter quand même**. `SHA256SUMS.txt` permet de vérifier le fichier.
+>
+> **Mac :** si macOS bloque l'application, ouvrez **Réglages Système > Confidentialité et sécurité** et choisissez **Ouvrir quand même**. Autorisez le micro et, pour les raccourcis, la **Surveillance de l'entrée**.
+>
+> **Linux :** dans une session X11, les raccourcis marchent aussi dans les jeux. Sous Wayland, ils ne marchent que par-dessus certains programmes.
 
 ## 🧠 Moteurs
 
@@ -75,6 +88,8 @@ flowchart LR
 
 > [!NOTE]
 > Une clé API est distincte d'un abonnement ChatGPT ou Gemini. Avec l'offre gratuite de Gemini, Google peut utiliser votre audio pour améliorer ses produits. Si la facturation est désactivée sur le projet de la clé, rien ne vous est facturé. Avec le moteur local, rien de ce que vous dites ne quitte votre ordinateur.
+>
+> **Sur mon ordinateur** demande Windows ou Linux. Un Mac n'a pas de carte NVIDIA, utilisez-y un moteur cloud. Sous Linux, ce moteur est nouveau et n'a pas encore été essayé sur une vraie carte NVIDIA.
 
 ## ⏱️ À propos du délai
 

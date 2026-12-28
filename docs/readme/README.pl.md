@@ -2,6 +2,8 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-3b4a9c?style=for-the-badge" alt="Windows 10 | 11">
+  <img src="https://img.shields.io/badge/macOS-14.2%2B-4c5fd0?style=for-the-badge" alt="macOS 14.2+">
+  <img src="https://img.shields.io/badge/Linux-x86__64-2f8f6b?style=for-the-badge" alt="Linux x86_64">
   <img src="https://img.shields.io/badge/Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
   <img src="https://img.shields.io/badge/languages-78-2f8f6b?style=for-the-badge" alt="78 languages">
   <img src="https://img.shields.io/badge/license-all%20rights%20reserved-9c2f5c?style=for-the-badge" alt="All rights reserved">
@@ -21,7 +23,7 @@
 </p>
 
 <h3 align="center">Mów w swoim języku, a na Discordzie, Zoomie lub w grze usłyszą Cię w swoim.</h3>
-<p align="center">Bezpłatnie do użytku osobistego, dla Windows 10 i 11. Aplikacja działa na Twoim komputerze, bez naszego serwera pośrodku.</p>
+<p align="center">Bezpłatnie do użytku osobistego, dla Windows, Mac i Linux. Aplikacja działa na Twoim komputerze, bez naszego serwera pośrodku.</p>
 
 <p align="center"><img src="../../docs/screenshot.png" alt="RustyTranslationNow" width="820"></p>
 
@@ -55,14 +57,25 @@ flowchart LR
 
 ## 🚀 Instalacja
 
-1. Pobierz instalator z [**Releases**](../../../../releases) i uruchom go. Aplikacja nazywa się **RustyTranslationNow**. Bez instalacji? **Przenośny** ZIP trzyma dane we własnym folderze.
-2. Zainstaluj jako administrator bezpłatny wirtualny mikrofon [**VB-CABLE**](https://vb-audio.com/Cable/) i uruchom komputer ponownie.
+1. Pobierz plik dla swojego systemu z [**Releases**](../../../../releases):
+
+   | System | Plik | Jak zainstalować |
+   |---|---|---|
+   | 🪟 **Windows** 10, 11 | `x64-setup.exe` | Uruchom go. Bez instalacji? **Przenośny** ZIP trzyma dane we własnym folderze |
+   | 🍎 **Mac**, macOS 14.2 lub nowszy | `universal.dmg` | Otwórz i przeciągnij aplikację do **Applications** |
+   | 🐧 **Linux**, 64-bit | `amd64.deb` lub `amd64.AppImage` | Otwórz `.deb` w centrum oprogramowania albo nadaj `.AppImage` prawo wykonywania i uruchom |
+
+2. Wirtualny mikrofon. **Windows i Mac:** zainstaluj jako administrator bezpłatny [**VB-CABLE**](https://vb-audio.com/Cable/) i uruchom komputer ponownie. **Linux:** nic nie trzeba instalować, aplikacja tworzy go sama.
 3. Otwórz **Settings > Engine**, wybierz silnik i wklej jego klucz.
 4. Otwórz **Computer check**. Test sprawdzi wszystko, czego potrzebuje aplikacja, i powie, co naprawić.
-5. W Discordzie otwórz **Ustawienia > Głos i wideo > Urządzenie wejściowe** i wybierz **CABLE Output** (**Rusty Mic**). Wyłącz tam tłumienie szumów.
+5. W Discordzie otwórz **Ustawienia > Głos i wideo > Urządzenie wejściowe** i wybierz wirtualny mikrofon: **CABLE Output** lub **Rusty Mic** w Windows, **VB-Cable** na Macu, **Rusty-Mic** w Linuksie. Wyłącz tam tłumienie szumów.
 
 > [!WARNING]
 > Instalator nie ma podpisu cyfrowego, więc Windows może wyświetlić ostrzeżenie. Wybierz **Więcej informacji**, a potem **Uruchom mimo to**. Plik można sprawdzić za pomocą `SHA256SUMS.txt`.
+>
+> **Mac:** jeśli macOS blokuje aplikację, otwórz **Ustawienia systemowe > Prywatność i ochrona** i wybierz **Otwórz mimo to**. Zezwól na mikrofon, a dla skrótów na **Monitorowanie wejścia**.
+>
+> **Linux:** w sesji X11 skróty działają też w grach. W Wayland działają tylko nad niektórymi programami.
 
 ## 🧠 Silniki
 
@@ -75,6 +88,8 @@ flowchart LR
 
 > [!NOTE]
 > Klucz API to coś innego niż subskrypcja ChatGPT lub Gemini. W bezpłatnym planie Gemini firma Google może używać Twojego dźwięku do ulepszania swoich produktów. Jeśli w projekcie klucza rozliczenia są wyłączone, nie poniesiesz opłat. W silniku lokalnym nic, co mówisz, nie opuszcza komputera.
+>
+> **Na moim komputerze** wymaga Windows lub Linuksa. Mac nie ma karty NVIDIA, więc użyj tam silnika w chmurze. W Linuksie ten silnik jest nowy i nie był jeszcze sprawdzony na prawdziwej karcie NVIDIA.
 
 ## ⏱️ O opóźnieniu
 

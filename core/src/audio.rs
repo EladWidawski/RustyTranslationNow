@@ -111,6 +111,15 @@ fn pick(input: bool, want: Want) -> Result<(cpal::Device, String)> {
     Ok((device, info.name))
 }
 
+/// The sound servers of Linux keep up to two seconds in reserve unless they are asked for less.
+fn prompt(format: cpal::SupportedStreamConfig) -> cpal::StreamConfig {
+    let mut config = format.config();
+    if cfg!(target_os = "linux") && cpal::default_host().id().name() == "PulseAudio" {
+        config.buffer_size = cpal::BufferSize::Fixed(config.sample_rate / 50);
+    }
+    config
+}
+
 pub struct Input {
     _stream: cpal::Stream,
     ring: rtrb::Consumer<f32>,
@@ -122,7 +131,7 @@ pub struct Input {
 impl Input {
     pub fn open(want: Want) -> Result<Self> {
         let (device, name) = pick(true, want)?;
-        let config = device.default_input_config()?.config();
+        let config = prompt(device.default_input_config()?);
         Self::build(device, name, config)
     }
 
@@ -134,7 +143,7 @@ impl Input {
             let wanted = format!("{}.monitor", device.id()?);
             let monitor = cpal::default_host().input_devices()?.find(|d| d.id().is_ok_and(|i| i.to_string() == wanted))
                 .ok_or_else(|| anyhow!("no_output"))?;
-            let config = monitor.default_input_config()?.config();
+            let config = prompt(monitor.default_input_config()?);
             return Self::build(monitor, name, config);
         }
         #[cfg(not(target_os = "linux"))]
@@ -194,7 +203,7 @@ pub struct Output {
 impl Output {
     pub fn open(want: Want) -> Result<Self> {
         let (device, name) = pick(false, want)?;
-        let config = device.default_output_config()?.config();
+        let config = prompt(device.default_output_config()?);
         let (rate, channels) = (config.sample_rate as usize, config.channels as usize);
         let capacity = rate / 2;
         let (ring, mut rx) = rtrb::RingBuffer::new(capacity);

@@ -2,6 +2,8 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-3b4a9c?style=for-the-badge" alt="Windows 10 | 11">
+  <img src="https://img.shields.io/badge/macOS-14.2%2B-4c5fd0?style=for-the-badge" alt="macOS 14.2+">
+  <img src="https://img.shields.io/badge/Linux-x86__64-2f8f6b?style=for-the-badge" alt="Linux x86_64">
   <img src="https://img.shields.io/badge/Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
   <img src="https://img.shields.io/badge/languages-78-2f8f6b?style=for-the-badge" alt="78 languages">
   <img src="https://img.shields.io/badge/license-all%20rights%20reserved-9c2f5c?style=for-the-badge" alt="All rights reserved">
@@ -21,7 +23,7 @@
 </p>
 
 <h3 align="center">说你的语言，让 Discord、Zoom 或游戏里的人听到他们的语言。</h3>
-<p align="center">个人使用免费，支持 Windows 10 和 11。程序在你的电脑上运行，中间没有我们的服务器。</p>
+<p align="center">个人使用免费，支持 Windows、Mac 和 Linux。程序在你的电脑上运行，中间没有我们的服务器。</p>
 
 <p align="center"><img src="../../docs/screenshot.png" alt="RustyTranslationNow" width="820"></p>
 
@@ -55,14 +57,25 @@ flowchart LR
 
 ## 🚀 安装
 
-1. 从 [**Releases**](../../../../releases) 下载安装程序并运行。应用名称为 **RustyTranslationNow**。 不想安装？可以使用**便携版** ZIP，数据保存在它自己的文件夹中。
-2. 以管理员身份安装免费的虚拟麦克风 [**VB-CABLE**](https://vb-audio.com/Cable/)，然后重启电脑。
+1. 从 [**Releases**](../../../../releases) 下载适合你系统的文件：
+
+   | 系统 | 文件 | 安装方法 |
+   |---|---|---|
+   | 🪟 **Windows** 10, 11 | `x64-setup.exe` | 运行它。不想安装？可以使用**便携版** ZIP，数据保存在它自己的文件夹中 |
+   | 🍎 **Mac**, macOS 14.2 或更高版本 | `universal.dmg` | 打开后把应用拖到 **Applications** |
+   | 🐧 **Linux**, 64-bit | `amd64.deb` 或 `amd64.AppImage` | 用软件中心打开 `.deb`，或将 `.AppImage` 设为可执行后运行 |
+
+2. 虚拟麦克风。**Windows 和 Mac：** 以管理员身份安装免费的 [**VB-CABLE**](https://vb-audio.com/Cable/)，然后重启电脑。**Linux：** 无需安装，应用会自动创建。
 3. 打开 **Settings > Engine**，选择引擎并粘贴密钥。
 4. 打开 **Computer check**。它会检查应用所需的一切，并告诉你要修复什么。
-5. 在 Discord 中打开 **设置 > 语音和视频 > 输入设备**，选择 **CABLE Output** (**Rusty Mic**)，并关闭那里的噪音抑制。
+5. 在 Discord 中打开 **设置 > 语音和视频 > 输入设备**，选择虚拟麦克风（Windows 为 **CABLE Output** 或 **Rusty Mic**，Mac 为 **VB-Cable**，Linux 为 **Rusty-Mic**），并关闭那里的噪音抑制。
 
 > [!WARNING]
 > 安装程序没有代码签名，Windows 可能会显示警告。请点击 **更多信息**，然后点击 **仍要运行**。可用 `SHA256SUMS.txt` 校验文件。
+>
+> **Mac：** 如果 macOS 阻止该应用，请打开 **系统设置 > 隐私与安全性**，选择 **仍要打开**。请允许使用麦克风；快捷键需要允许 **输入监控**。
+>
+> **Linux：** 在 X11 会话中，快捷键在游戏里也有效。在 Wayland 中只在部分程序上有效。
 
 ## 🧠 翻译引擎
 
@@ -75,6 +88,8 @@ flowchart LR
 
 > [!NOTE]
 > API 密钥与 ChatGPT 或 Gemini 订阅是分开的。使用 Gemini 免费层级时，Google 可能会用你的音频改进其产品。如果密钥所属项目未启用结算，则不会收费。使用本地引擎时，你说的话不会离开你的电脑。
+>
+> **在我的电脑上** 需要 Windows 或 Linux。Mac 没有 NVIDIA 显卡，请使用云端引擎。此引擎在 Linux 上是新功能，尚未在真实的 NVIDIA 显卡上试过。
 
 ## ⏱️ 关于延迟
 
