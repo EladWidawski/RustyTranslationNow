@@ -73,7 +73,8 @@ jobs:
           pulseaudio --start --exit-idle-time=-1 > /dev/null 2>&1
           pactl load-module module-null-sink sink_name=speakers sink_properties=device.description=Speakers
           pactl set-default-sink speakers
-          timeout -k 5 120 cargo test -p lt-core --lib --locked virtual_mic -- --ignored --test-threads=1 --skip key_is_kept --nocapture >> run.log 2>&1
+          cargo test --release -p lt-core --lib --locked --no-run # as in the real program: without it the sound library is too slow
+          timeout -k 5 120 cargo test --release -p lt-core --lib --locked virtual_mic -- --ignored --test-threads=1 --skip key_is_kept --nocapture >> run.log 2>&1
       - name: Keys are kept in the password store
         if: always()
         run: |
@@ -119,7 +120,7 @@ jobs:
         if: failure()
         run: echo "::error::$(grep -avE '\.\.\. ok$|Compiling|Downloaded' run.log | tail -c 3500 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
       - name: What was seen
-        run: echo "::notice::$(grep -aE 'test result|window open|sentences|ERROR|WARN' run.log | tail -30 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+        run: echo "::notice::$(grep -aE '^[0-9]+: |test result|window open|sentences|ERROR|WARN' run.log | tail -30 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

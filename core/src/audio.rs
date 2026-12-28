@@ -120,8 +120,21 @@ fn prompt(format: cpal::SupportedStreamConfig) -> cpal::StreamConfig {
     config
 }
 
+/// A stream of a device, closed when dropped. Closing can take two seconds on Linux, and a call does not wait for it.
+struct Open(Option<cpal::Stream>);
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        let stream = self.0.take();
+        #[cfg(target_os = "linux")]
+        std::thread::spawn(move || drop(stream));
+        #[cfg(not(target_os = "linux"))]
+        drop(stream);
+    }
+}
+
 pub struct Input {
-    _stream: cpal::Stream,
+    _stream: Open,
     ring: rtrb::Consumer<f32>,
     pub rate: usize,
     pub name: String,
@@ -165,7 +178,7 @@ impl Input {
             }
         }, move |e| on_error(&dead, e), None)?;
         stream.play()?;
-        Ok(Self { _stream: stream, ring, rate, name, alive })
+        Ok(Self { _stream: Open(Some(stream)), ring, rate, name, alive })
     }
 
     pub fn read(&mut self, out: &mut Vec<f32>) {
@@ -187,7 +200,7 @@ fn on_error(alive: &AtomicBool, e: cpal::Error) {
 }
 
 pub struct Output {
-    _stream: cpal::Stream,
+    _stream: Open,
     ring: rtrb::Producer<f32>,
     capacity: usize,
     pub rate: usize,
@@ -217,7 +230,7 @@ impl Output {
             }
         }, move |e| on_error(&dead, e), None)?;
         stream.play()?;
-        Ok(Self { _stream: stream, ring, capacity, rate, name, alive, block })
+        Ok(Self { _stream: Open(Some(stream)), ring, capacity, rate, name, alive, block })
     }
 
     /// True while the ring holds less than the device may take before we run again.

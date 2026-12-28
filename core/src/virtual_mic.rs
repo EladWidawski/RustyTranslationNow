@@ -90,4 +90,19 @@ mod tests {
         set_key("self-test", "").unwrap();
         assert_eq!(key("self-test"), "");
     }
+
+    /// Every change of a device in the settings closes and opens the sound, so this must never wait.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore]
+    fn live_opens_and_closes_many_times() {
+        super::ensure().unwrap();
+        for n in 0..20 {
+            let start = std::time::Instant::now();
+            let result = crate::check::passes_through(Want::Cable, Want::Cable);
+            assert_eq!(result.status, "ok", "{n}: {result:?}");
+            println!("{n}: {:.2} s", start.elapsed().as_secs_f32());
+            assert!(start.elapsed().as_secs_f32() < 1.9, "{n}: slow");
+        }
+    }
 }
