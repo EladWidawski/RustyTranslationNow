@@ -43,7 +43,7 @@ flowchart LR
 
 - 🎙️ **Trzy tryby:** tłumaczenie, własny głos lub wyciszenie, z globalnymi skrótami i trybem „naciśnij i mów”
 - 💬 **Napisy na żywo**, także nad innymi oknami (gry w trybie bez ramki)
-- 👂 **Zrozum innych:** napisy do ich wypowiedzi w Twoim języku (silniki w chmurze)
+- 👂 **Zrozum innych:** napisy do ich wypowiedzi w Twoim języku (silniki w chmurze) · Windows, Linux
 - 🔊 **Czysty dźwięk:** wbudowana redukcja szumów i możliwość słyszenia siebie
 - 📇 **Hebrajskie imiona:** ponad 12 000 imion i nazwisk zachowuje angielską pisownię w silniku lokalnym: מעיין to Maayan, a nie „źródło”
 - 🗣️ **Twój głos:** klonowanie głosu w silniku lokalnym i Palabra; albo wbudowany głos męski lub kobiecy

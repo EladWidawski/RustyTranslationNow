@@ -43,7 +43,7 @@ flowchart LR
 
 - 🎙️ **Three modes:** translation, your own voice, or mute, with global hotkeys and push-to-talk
 - 💬 **Live captions**, also floating above other windows (games in borderless mode)
-- 👂 **Understand others:** captions for what they say, in your language (cloud engines)
+- 👂 **Understand others:** captions for what they say, in your language (cloud engines) · Windows, Linux
 - 🔊 **Clear sound:** built-in noise removal, and an option to hear yourself
 - 📇 **Hebrew names:** more than 12,000 first names and surnames keep their English spelling with the local engine: מעיין becomes Maayan, not "spring"
 - 🗣️ **Your voice:** voice cloning with the local engine and Palabra; or a built-in man's or woman's voice

@@ -208,6 +208,11 @@ struct Devices {
     friends: Option<(Input, Resampler)>,
 }
 
+/// Not on a Mac yet: opening the sound that it plays took minutes there and then failed.
+fn hears_others(s: &Settings) -> bool {
+    s.incoming && s.engine != "local" && !cfg!(target_os = "macos")
+}
+
 impl Devices {
     fn open(s: &Settings) -> Result<Self> {
         crate::virtual_mic::prepare();
@@ -217,7 +222,7 @@ impl Devices {
             let m = Output::open(Want::Named(&s.headphones))?;
             (m.name != out.name).then(|| { let r = m.rate; (m, Resampler::new(RATE, r)) })
         } else { None };
-        let friends = if s.incoming && s.engine != "local" {
+        let friends = if hears_others(s) {
             let f = Input::loopback(&s.headphones)?;
             let r = f.rate;
             Some((f, Resampler::new(r, RATE)))
@@ -311,7 +316,7 @@ impl Worker {
             self.runtime.spawn(hybrid::run(cloud, self.s.clone(), rx, stop_rx, sink, false));
         }
         self.engine = Some(Running { stop, current });
-        if self.s.incoming && self.s.engine != "local" {
+        if hears_others(&self.s) {
             self.start_friends()?;
         }
         Ok(())
@@ -417,7 +422,7 @@ impl Worker {
                     self.devices = Some(d);
                     self.lost = None;
                     (self.notify)(Out::Status("device_back"));
-                    if self.s.incoming && self.friends.is_none() && self.s.engine != "local" {
+                    if hears_others(&self.s) && self.friends.is_none() {
                         let _ = self.start_friends();
                     } else if !self.s.incoming {
                         self.friends = None;

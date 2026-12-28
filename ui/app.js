@@ -136,8 +136,9 @@ function drawTalk() {
 }
 
 // Captions for others need a cloud engine: the local one is busy with the user's own voice.
-const blocked = k => k === "incoming" && S.engine === "local";
+const blocked = k => k === "incoming" && (S.engine === "local" || A.os === "macos");
 async function toggle(k) {
+  if (blocked(k) && A.os === "macos") return toast(t("incoming_mac"));
   if (blocked(k)) return toast(t("incoming_cloud"), { text: t("open_settings"), go: () => openSettings("engine") });
   await change({ [k]: !S[k] });
   if (k === "monitor" && S.monitor) running ? toast(t("monitor_on")) : toast(t("monitor_start"), { text: t("go"), go: startStop });

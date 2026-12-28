@@ -50,6 +50,7 @@ jobs:
           path: dist
 
   linux:
+    timeout-minutes: 45
     runs-on: ubuntu-22.04 # the oldest system that the program should run on
     defaults:
       run:
@@ -67,15 +68,28 @@ jobs:
           cargo test -p lt-core --locked 2>&1 | tee -a run.log
           node tests/words.mjs 2>&1 | tee -a run.log
           pip install numpy; python3 tests/test_worker.py 2>&1 | tee -a run.log
-      - name: The virtual microphone, hotkeys and the password store really work
+      - name: The virtual microphone really works
         run: |
-          pulseaudio --start --exit-idle-time=-1
+          pulseaudio --start --exit-idle-time=-1 > /dev/null 2>&1
           pactl load-module module-null-sink sink_name=speakers sink_properties=device.description=Speakers
           pactl set-default-sink speakers
-          cargo test -p lt-core --lib --locked virtual_mic -- --ignored --test-threads=1 --skip key_is_kept 2>&1 | tee -a run.log
-          dbus-run-session -- bash -c 'echo -n test | gnome-keyring-daemon --unlock --components=secrets >/dev/null; cargo test -p lt-core --lib --locked key_is_kept -- --ignored' 2>&1 | tee -a run.log
-          cargo test -p lt-core --locked --no-run
-          xvfb-run -a bash -c '(sleep 6; xdotool keydown ctrl keydown alt keydown m; sleep 2; xdotool keyup m keyup alt keyup ctrl) & cargo test -p lt-core --lib --locked live_keys -- --ignored' 2>&1 | tee -a run.log
+          timeout -k 5 120 cargo test -p lt-core --lib --locked virtual_mic -- --ignored --test-threads=1 --skip key_is_kept --nocapture >> run.log 2>&1
+      - name: Keys are kept in the password store
+        if: always()
+        run: |
+          cat > keys.sh <<'X'
+          echo -n test | gnome-keyring-daemon --unlock --components=secrets > /dev/null 2>&1
+          cargo test -p lt-core --lib --locked key_is_kept -- --ignored
+          X
+          timeout -k 5 120 dbus-run-session -- bash keys.sh >> run.log 2>&1
+      - name: Hotkeys work
+        if: always()
+        run: |
+          cat > hold.sh <<'X'
+          (sleep 6; xdotool keydown ctrl keydown alt keydown m; sleep 2; xdotool keyup m keyup alt keyup ctrl) &
+          cargo test -p lt-core --lib --locked live_keys -- --ignored
+          X
+          timeout -k 5 120 xvfb-run -a bash hold.sh >> run.log 2>&1
       - name: Build
         if: always()
         run: npx --yes @tauri-apps/cli@2 build --bundles deb,appimage 2>&1 | tee -a run.log
@@ -93,13 +107,13 @@ jobs:
           kill -0 $id || { echo "$2 closed by itself"; exit 1; }
           xdotool search --name RustyTranslationNow >/dev/null || { echo "$2 has no window"; exit 1; }
           echo "$2: window open, $(identify -format %k "shots/$2.png") colours"
-          kill $id
+          pkill -KILL -x RustyTranslatio; kill $id 2>/dev/null; true
           X
           export APPIMAGE_EXTRACT_AND_RUN=1
           chmod +x dist/*.AppImage
-          xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- bash open.sh RustyTranslationNow installed 2>&1 | tee -a run.log
+          timeout -k 5 150 xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- bash open.sh RustyTranslationNow installed >> run.log 2>&1
           pkill -f RustyTranslationNow || true; sleep 2
-          xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- bash open.sh "$(ls dist/*.AppImage)" appimage 2>&1 | tee -a run.log
+          timeout -k 5 150 xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- bash open.sh "$(ls dist/*.AppImage)" appimage >> run.log 2>&1
           cat ~/.local/share/RustyTranslationNow/app.log | tee -a run.log
       - name: What went wrong
         if: failure()
@@ -117,6 +131,7 @@ jobs:
           path: dist
 
   mac:
+    timeout-minutes: 60
     runs-on: macos-15
     defaults:
       run:
@@ -134,7 +149,6 @@ jobs:
           brew install --cask vb-cable
           sudo killall coreaudiod || true; sleep 5
           cargo test -p lt-core --lib --locked live_sound -- --ignored 2>&1 | tee sound.log
-          cargo test -p lt-core --lib --locked live_what -- --ignored 2>&1 | tee -a sound.log
       - name: Build for both kinds of Mac
         run: |
           rustup target add x86_64-apple-darwin aarch64-apple-darwin

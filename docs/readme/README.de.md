@@ -43,7 +43,7 @@ flowchart LR
 
 - 🎙️ **Drei Modi:** Übersetzung, eigene Stimme oder stumm, mit globalen Tastenkürzeln und Push-to-Talk
 - 💬 **Live-Untertitel**, auch schwebend über anderen Fenstern (Spiele im randlosen Modus)
-- 👂 **Andere verstehen:** Untertitel zu dem, was sie sagen, in deiner Sprache (Cloud-Engines)
+- 👂 **Andere verstehen:** Untertitel zu dem, was sie sagen, in deiner Sprache (Cloud-Engines) · Windows, Linux
 - 🔊 **Klarer Klang:** integrierte Rauschunterdrückung und die Option, dich selbst zu hören
 - 📇 **Hebräische Namen:** Über 12.000 Vor- und Nachnamen behalten mit der lokalen Engine ihre englische Schreibweise: מעיין wird zu Maayan, nicht zu „Quelle“
 - 🗣️ **Deine Stimme:** Stimmklonen mit der lokalen Engine und Palabra; oder eine eingebaute Männer- oder Frauenstimme

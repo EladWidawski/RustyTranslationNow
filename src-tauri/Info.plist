@@ -4,7 +4,5 @@
 <dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>Your voice is translated for the people in your call.</string>
-  <key>NSAudioCaptureUsageDescription</key>
-  <string>Used only when you turn on the translation of what others say.</string>
 </dict>
 </plist>

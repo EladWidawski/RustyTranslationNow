@@ -43,7 +43,7 @@ flowchart LR
 
 - 🎙️ **Trois modes :** traduction, votre propre voix ou muet, avec raccourcis globaux et appuyer pour parler
 - 💬 **Sous-titres en direct**, y compris au-dessus des autres fenêtres (jeux en mode sans bordure)
-- 👂 **Comprendre les autres :** sous-titres de ce qu'ils disent, dans votre langue (moteurs cloud)
+- 👂 **Comprendre les autres :** sous-titres de ce qu'ils disent, dans votre langue (moteurs cloud) · Windows, Linux
 - 🔊 **Son clair :** réduction du bruit intégrée et possibilité de vous entendre
 - 📇 **Noms hébreux :** plus de 12 000 prénoms et noms de famille gardent leur orthographe anglaise avec le moteur local : מעיין devient Maayan, et non « source »
 - 🗣️ **Votre voix :** clonage vocal avec le moteur local et Palabra ; ou une voix intégrée d'homme ou de femme

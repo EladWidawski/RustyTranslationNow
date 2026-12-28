@@ -148,10 +148,6 @@ impl Input {
         }
         #[cfg(not(target_os = "linux"))]
         {
-        // On a Mac a headset can be one device with its microphone, and then the microphone would be recorded.
-        if cfg!(target_os = "macos") && device.supports_input() {
-            return Err(anyhow!("macOS cannot record what {name} plays, because it is also a microphone. Choose other headphones."));
-        }
         let config = device.default_output_config()?.config();
         Self::build(device, name, config)
         }

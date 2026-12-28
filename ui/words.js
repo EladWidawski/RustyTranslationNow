@@ -161,6 +161,7 @@ const WORDS = {
   tip_monitor: ["משמיע באוזניות שלך בדיוק מה שאחרים שומעים.", "Plays in your headphones exactly what others hear."],
   tip_incoming: ["מציג תרגום של מה שאחרים אומרים.", "Shows a translation of what others say."],
   tip_overlay: ["חלון כתוביות קטן מעל המשחק.", "A small caption window over the game."],
+  incoming_mac: ["תרגום של אחרים עוד לא עובד ב-Mac.", "Translating others does not work on a Mac yet."],
   incoming_cloud: ["תרגום של אחרים עובד רק עם מנוע בענן, למשל Gemini.", "Translating others works only with a cloud engine, such as Gemini."],
   monitor_on: ["מעכשיו תשמע באוזניות מה שאחרים שומעים.", "You now hear in your headphones what others hear."],
   monitor_start: ["כדי לשמוע את עצמך, לחץ התחל ודבר.", "To hear yourself, press Start and talk."],

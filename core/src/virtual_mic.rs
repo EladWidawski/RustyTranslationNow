@@ -46,7 +46,7 @@ pub fn prepare() {
 /// These need a computer with sound, so they run only when they are asked for.
 #[cfg(all(test, not(windows)))]
 mod tests {
-    use crate::audio::{self, Input, Output, Want};
+    use crate::audio::{self, Want};
 
     #[test]
     #[ignore]
@@ -61,9 +61,11 @@ mod tests {
         assert_eq!(result.status, "ok", "{result:?} {ins:?} {outs:?}");
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     #[ignore]
     fn live_what_the_headphones_play_is_heard() {
+        use crate::audio::{Input, Output};
         let (mut out, mut ear) = (Output::open(Want::Named("")).unwrap(), Input::loopback("").unwrap());
         let (mut at, mut heard) = (0usize, vec![]);
         for _ in 0..600 {

@@ -2,6 +2,7 @@
 // tests/words.mjs checks that none is missing. {} is replaced by a value.
 const MORE = {
   de: {
+    incoming_mac: "Andere zu übersetzen funktioniert am Mac noch nicht.",
     key_safe_mac: "Schlüssel liegen im Schlüsselbund von macOS, nicht in einer Datei. Lass bei Gemini die Abrechnung aus, dann entstehen nie Kosten.",
     key_safe_linux: "Schlüssel liegen im Passwortspeicher des Systems, nicht in einer Datei. Lass bei Gemini die Abrechnung aus, dann entstehen nie Kosten.",
     no_mic_linux: "Das virtuelle Mikrofon konnte nicht erstellt werden. Es braucht PulseAudio oder PipeWire und den Befehl pactl (Paket pulseaudio-utils).",
@@ -177,6 +178,7 @@ const MORE = {
     e_limit: "Du hast dein Tageslimit erreicht.", e_busy: "Eine andere Aufgabe läuft noch.", e_running: "Beende zuerst die Übersetzung.", e_other: "Etwas ist schiefgelaufen.", open_settings: "Beheben", cap_hint: "Hier erscheinen Untertitel. Zum Verschieben ziehen.",
   },
   ja: {
+    incoming_mac: "相手の翻訳は、Mac ではまだ使えません。",
     key_safe_mac: "キーはファイルではなく macOS のキーチェーンに保存されます。Gemini は課金を設定しなければ、請求されることはありません。",
     key_safe_linux: "キーはファイルではなくシステムのパスワード保管庫に保存されます。Gemini は課金を設定しなければ、請求されることはありません。",
     no_mic_linux: "仮想マイクを作成できませんでした。PulseAudio または PipeWire と、pactl コマンド（pulseaudio-utils パッケージ）が必要です。",
@@ -352,6 +354,7 @@ const MORE = {
     e_limit: "設定した1日の上限に達しました。", e_busy: "別の処理がまだ実行中です。", e_running: "先に翻訳を停止してください。", e_other: "問題が発生しました。", open_settings: "修正", cap_hint: "ここに字幕が表示されます。ドラッグで移動できます。",
   },
   pl: {
+    incoming_mac: "Tłumaczenie innych nie działa jeszcze na Macu.",
     key_safe_mac: "Klucze są w Pęku kluczy macOS, a nie w pliku. W Gemini nie włączaj płatności, a nigdy nie zapłacisz.",
     key_safe_linux: "Klucze są w systemowym magazynie haseł, a nie w pliku. W Gemini nie włączaj płatności, a nigdy nie zapłacisz.",
     no_mic_linux: "Nie udało się utworzyć wirtualnego mikrofonu. Potrzebny jest PulseAudio lub PipeWire oraz polecenie pactl (pakiet pulseaudio-utils).",
@@ -527,6 +530,7 @@ const MORE = {
     e_limit: "Osiągnięto ustawiony limit dzienny.", e_busy: "Inne zadanie jeszcze trwa.", e_running: "Najpierw zatrzymaj tłumaczenie.", e_other: "Coś poszło nie tak.", open_settings: "Napraw", cap_hint: "Tu pojawią się napisy. Przeciągnij, aby przesunąć.",
   },
   ru: {
+    incoming_mac: "Перевод других на Mac пока не работает.",
     key_safe_mac: "Ключи хранятся в Связке ключей macOS, а не в файле. Не включайте оплату в Gemini, и с вас ничего не спишут.",
     key_safe_linux: "Ключи хранятся в системном хранилище паролей, а не в файле. Не включайте оплату в Gemini, и с вас ничего не спишут.",
     no_mic_linux: "Не удалось создать виртуальный микрофон. Нужен PulseAudio или PipeWire и команда pactl (пакет pulseaudio-utils).",
@@ -702,6 +706,7 @@ const MORE = {
     e_limit: "Достигнут заданный дневной лимит.", e_busy: "Другая задача ещё выполняется.", e_running: "Сначала остановите перевод.", e_other: "Что-то пошло не так.", open_settings: "Исправить", cap_hint: "Здесь появятся субтитры. Их можно перетащить.",
   },
   uk: {
+    incoming_mac: "Переклад інших на Mac поки не працює.",
     key_safe_mac: "Ключі зберігаються у В’язці macOS, а не у файлі. Не вмикайте оплату в Gemini, і з вас нічого не спишуть.",
     key_safe_linux: "Ключі зберігаються в системному сховищі паролів, а не у файлі. Не вмикайте оплату в Gemini, і з вас нічого не спишуть.",
     no_mic_linux: "Не вдалося створити віртуальний мікрофон. Потрібен PulseAudio або PipeWire і команда pactl (пакет pulseaudio-utils).",
