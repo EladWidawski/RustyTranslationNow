@@ -69,6 +69,19 @@ def complete(text: str) -> bool:
     return text.rstrip("\"'\u201d\u201c\u05f4 \u202c").endswith((".", "!", "?", "\u3002", "\uff01", "\uff1f", "\u061f")) and not text.endswith("...")
 
 
+FILLERS = re.compile("(?:[\u05d0\u05d4]+|\u05d0\u05d5+|\u05d5|\u05d0?[\u05de\u05dd]+|\u05d4+[\u05de\u05dd]+|a+h*|u+[hm]+|e+r*[hm]+|o+h+|h*m+|[\u0430\u044d\u0435]+|[\u0433\u0445]?\u043c+)", re.IGNORECASE)
+
+
+def is_speech(text: str, sure: float, language: str = "he") -> bool:
+    """Whisper always finds words, also in a cough or a hum: "thank you" more than anything. Then it is not sure of them:
+    -0.6 and less, while real single words had -0.4 and more, and whole sentences -0.2. Its own answer to "was there
+    speech?" is always yes. In other languages it is less sure of real words too, down to -0.65. A hum that it writes as a hum is not worth translating either."""
+    words = re.findall(r"[^\W_]+", text)
+    if all(FILLERS.fullmatch(word) for word in words):
+        return False
+    return sure > (-1.0 if len(words) > 3 else -0.5 if language == "he" else -0.8)
+
+
 class Segmenter:
     """Cuts the stream into utterances. `find(audio)` returns [(start, end)] in samples. After a short silence
     `whole(utterance)` says if the sentence is over. If not, it is cut only after `patience`: people stop to think
@@ -696,9 +709,9 @@ class Models:
         rest = np.zeros(SR // 2, np.float32)  # words at the very edge are often misheard
         segments, _ = self.whisper.transcribe(
             np.concatenate([rest, audio, rest]), hotwords=self.hotwords, language=self.language, beam_size=self.beam, condition_on_previous_text=False,
-            without_timestamps=True)
+            without_timestamps=True, temperature=0.0)  # a second, bolder guess only invents words
         return " ".join(s.text.strip() for s in segments
-                        if s.no_speech_prob < 0.7 and s.avg_logprob > -1.2).strip()
+                        if s.no_speech_prob < 0.7 and is_speech(s.text, s.avg_logprob, self.language)).strip()
 
     def speak(self, text: str, target: str):
         """Yields (PCM16, sample rate), part after part."""

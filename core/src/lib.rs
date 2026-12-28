@@ -5,6 +5,7 @@ pub mod clipboard;
 pub mod dsp;
 pub mod engine;
 pub mod fulltest;
+pub mod hearing;
 pub mod hotkeys;
 pub mod hybrid;
 pub mod lang;

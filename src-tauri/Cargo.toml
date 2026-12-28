@@ -1,6 +1,6 @@
 [package]
 name = "rustytranslationnow"
-version = "2.3.0"
+version = "2.3.1"
 description = "RustyTranslationNow"
 edition = "2021"
 

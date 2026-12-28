@@ -119,6 +119,14 @@ class Worker(unittest.TestCase):
         self.assertTrue(worker.complete('"Yes."') and worker.complete("מה שלומך?"))
         self.assertFalse(worker.complete("אני רוצה") or worker.complete("אני..."))
 
+    def test_a_hum_is_not_a_sentence(self):
+        for text in ("אה...", "אממ", "אהה", "\u202bאו...", "ו...", "Um... uh.", "Hmm.", "Э-э", "...", ""):
+            self.assertFalse(worker.is_speech(text, -0.1), text)
+        self.assertFalse(worker.is_speech("תודה רבה", -0.68))  # what it writes for a cough
+        self.assertTrue(worker.is_speech("Йди сюди", -0.64, "uk"))
+        for text in ("תודה רבה.", "לא", "מה?", "אמא", "הוא", "אוקיי", "No.", "אה, הבנתי", "Да"):
+            self.assertTrue(worker.is_speech(text, -0.27), text)
+
     def test_only_the_voice(self):
         out = []
         lines = [{"source": "he", "target": "en", "say": True}, {"t": "say", "text": "Good morning to you all. How are you?"}]

@@ -9,6 +9,7 @@ use tokio::sync::{mpsc, watch};
 
 use crate::audio::{Input, Output, Want};
 use crate::dsp::{self, Gate, Player, Resampler, FRAME, RATE};
+use crate::hearing::Hearing;
 use crate::engine::{self, Cloud, Event, Mode};
 use crate::settings::{self, Settings, Usage};
 use crate::{hybrid, lang, local};
@@ -251,8 +252,7 @@ struct Worker {
     voice: Player,
     voice_rate: (usize, Resampler),
     original: Player,
-    gate: Gate,
-    denoiser: Box<nnnoiseless::DenoiseState<'static>>,
+    hearing: Hearing,
     spoke_at: Option<Instant>,
     unsaved: f64,
 }
@@ -263,8 +263,8 @@ impl Worker {
         let s = shared.settings.read().unwrap().clone();
         let mut w = Self { devices: Some(Devices::open(&s)?), s, shared, runtime, notify, commands, lost: None,
             engine: None, feeder: None, friends: None, voice: Player::new(60),
-            voice_rate: (24_000, Resampler::new(24_000, RATE)), original: Player::new(20), gate: Gate::default(),
-            denoiser: nnnoiseless::DenoiseState::new(), spoke_at: None, unsaved: 0.0 };
+            voice_rate: (24_000, Resampler::new(24_000, RATE)), original: Player::new(20), hearing: Hearing::default(),
+            spoke_at: None, unsaved: 0.0 };
         w.start_engine()?;
         Ok(w)
     }
@@ -420,6 +420,7 @@ impl Worker {
             match Devices::open(&self.s) {
                 Ok(d) => {
                     self.devices = Some(d);
+                    self.hearing = Hearing::default(); // perhaps another microphone
                     self.lost = None;
                     (self.notify)(Out::Status("device_back"));
                     if hears_others(&self.s) && self.friends.is_none() {
@@ -439,29 +440,20 @@ impl Worker {
     fn on_mic(&mut self, frame: &[f32; FRAME]) {
         let level = dsp::db(frame);
         put(&self.shared.mic_level, level);
-        let (mut sound, mut clean) = (*frame, *frame);
-        let mut speech = level > self.s.gate_db;
-        if self.s.denoise {
-            let scaled = frame.map(|v| v * 32768.0);
-            let likely = self.denoiser.process_frame(&mut sound, &scaled);
-            sound.iter_mut().for_each(|v| *v /= 32768.0);
-            speech &= likely > if self.gate.open { 0.3 } else { 0.6 };
-            clean = sound;
-            // Speech recognition hears worse through the filter. It only decides when someone speaks.
-            if self.s.engine == "local" { sound = *frame; }
-        }
         let ptt = self.s.ptt.then(|| self.shared.ptt.load(Relaxed));
-        let opened = self.gate.update(speech, ptt);
+        // The engine gets the sound unfiltered when it recognises speech here: filtered, it is understood worse.
+        let heard = self.hearing.hear(frame, self.s.gate_db, self.s.denoise, ptt);
+        let sound = if self.s.engine == "local" { heard.sound } else { heard.clean };
         let mode = self.shared.mode.load(Relaxed);
         if mode == PASS || (mode == TRANSLATE && self.s.original_mix > 0.0) {
-            self.original.push(if self.gate.open { &clean } else { &[0.0; FRAME] });
+            self.original.push(if heard.open { &heard.clean } else { &[0.0; FRAME] });
         }
         if mode == TRANSLATE {
-            if opened {
+            if heard.opened {
                 self.spoke_at = Some(Instant::now());
             }
             if let Some(f) = &mut self.feeder {
-                let sent = f.feed(&sound, self.gate.open, opened);
+                let sent = f.feed(&sound, heard.open, heard.opened);
                 if self.s.engine != "local" { self.unsaved += sent; }
             }
         }
@@ -502,6 +494,7 @@ impl Worker {
         while d.out.hungry() {
             let mut voice = [0f32; FRAME];
             self.voice.mix_into(&mut voice);
+            let translated = voice;
             let mut original = [0f32; FRAME];
             self.original.mix_into(&mut original);
             let mix = if mode == PASS { 1.0 } else { self.s.original_mix };
@@ -517,6 +510,7 @@ impl Worker {
             // The user hears what the others hear, in every mode.
             if let Some((monitor, rate)) = &mut d.monitor {
                 voice.iter_mut().for_each(|v| *v = soft(*v * self.s.monitor_volume));
+                self.hearing.played(&translated.map(|v| soft(v * self.s.monitor_volume)));
                 buffer.clear();
                 rate.process(&voice, &mut buffer);
                 monitor.follow(&buffer);
