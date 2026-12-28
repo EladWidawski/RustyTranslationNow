@@ -113,8 +113,12 @@ fn python(root: &Path) -> PathBuf {
     root.join(if cfg!(windows) { "env/Scripts/python.exe" } else { "env/bin/python" })
 }
 
-fn exe(path: PathBuf) -> PathBuf {
-    if cfg!(windows) { path.with_extension("exe") } else { path }
+fn uv(root: &Path) -> PathBuf {
+    root.join(if cfg!(windows) { "tools/uv.exe" } else { "tools/uv" })
+}
+
+fn ollama(root: &Path) -> PathBuf {
+    root.join(if cfg!(windows) { "ollama/ollama.exe" } else { "ollama/bin/ollama" })
 }
 
 pub(crate) fn hidden(command: &mut std::process::Command) -> &mut std::process::Command {
@@ -129,13 +133,19 @@ pub(crate) fn hidden(command: &mut std::process::Command) -> &mut std::process::
 /// Everything that the engine downloads stays in its own folder.
 fn environment(root: &Path, port: u16) -> Vec<(&'static str, String)> {
     let at = |p: &str| root.join(p).to_string_lossy().into_owned();
-    vec![("UV_CACHE_DIR", at("cache/uv")), ("UV_PYTHON_INSTALL_DIR", at("python")),
+    let mut all = vec![("UV_CACHE_DIR", at("cache/uv")), ("UV_PYTHON_INSTALL_DIR", at("python")),
          ("UV_PYTHON_PREFERENCE", "only-managed".into()), ("UV_NO_PROGRESS", "1".into()),
          ("HF_HOME", at("models/speech")), ("HF_HUB_DISABLE_TELEMETRY", "1".into()),
          ("OLLAMA_MODELS", at("models/translation")), ("OLLAMA_HOST", format!("127.0.0.1:{port}")),
          ("LIVETRANSLATE_OLLAMA", format!("http://127.0.0.1:{port}")), ("LIVETRANSLATE_MARKS", marks_folder(root).to_string_lossy().into_owned()),
          ("LIVETRANSLATE_VOICES", if voices_ready(root) { voices_folder(root).to_string_lossy().into_owned() } else { String::new() }),
-         ("PYTHONUTF8", "1".into()), ("PYTHONIOENCODING", "utf-8".into())]
+         ("PYTHONUTF8", "1".into()), ("PYTHONIOENCODING", "utf-8".into())];
+    if cfg!(target_os = "linux") { // where PyTorch brings the parts of CUDA that Whisper needs
+        let parts = ["cublas", "cudnn"].map(|p| at(&format!("env/lib/python3.11/site-packages/nvidia/{p}/lib")));
+        let before = std::env::var("LD_LIBRARY_PATH").unwrap_or_default();
+        all.push(("LD_LIBRARY_PATH", parts.into_iter().chain([before]).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(":")));
+    }
+    all
 }
 
 /// Ends the program when dropped, and when the app itself crashes.
@@ -143,6 +153,8 @@ pub struct Child(std::process::Child);
 
 impl Child {
     fn start(command: &mut std::process::Command) -> Result<Self> {
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(command, 0); // so that it ends together with its own programs
         let child = hidden(command).spawn()?;
         #[cfg(windows)]
         tie(std::os::windows::io::AsRawHandle::as_raw_handle(&child));
@@ -150,11 +162,16 @@ impl Child {
     }
 }
 
+/// Ends a program and those that it started.
+fn end(id: u32) {
+    let mut command = std::process::Command::new(if cfg!(windows) { "taskkill" } else { "kill" });
+    if cfg!(windows) { command.args(["/T", "/F", "/PID", &id.to_string()]); } else { command.args(["-KILL", "--", &format!("-{id}")]); }
+    let _ = hidden(command.stdout(Stdio::null()).stderr(Stdio::null())).status();
+}
+
 impl Drop for Child {
     fn drop(&mut self) {
-        #[cfg(windows)]
-        let _ = hidden(std::process::Command::new("taskkill").args(["/T", "/F", "/PID", &self.0.id().to_string()])
-            .stdout(Stdio::null()).stderr(Stdio::null())).status();
+        end(self.0.id());
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
@@ -198,7 +215,7 @@ fn start_ollama(root: &Path) -> Result<(Child, u16)> {
     let port = free_port(PORT, Duration::from_secs(3))?;
     let port_open = || std::net::TcpStream::connect_timeout(
         &([127, 0, 0, 1], port).into(), Duration::from_millis(300)).is_ok();
-    let mut child = Child::start(std::process::Command::new(exe(root.join("ollama/ollama"))).arg("serve")
+    let mut child = Child::start(std::process::Command::new(ollama(root)).arg("serve")
         .envs(environment(root, port)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()))?;
     for _ in 0..100 {
         std::thread::sleep(Duration::from_millis(200));
@@ -248,8 +265,7 @@ fn run_tool(command: &mut std::process::Command, line: &(dyn Fn(&str) + Sync), c
                 return Ok::<_, anyhow::Error>(status);
             }
             if cancel.load(Relaxed) {
-                #[cfg(windows)]
-                let _ = hidden(std::process::Command::new("taskkill").args(["/T", "/F", "/PID", &child.0.id().to_string()])).output();
+                end(child.0.id());
                 let _ = child.0.kill();
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -316,11 +332,17 @@ fn fetch_archive(root: &Path, base: &str, name: &str, sums: &str, to: &str, canc
     }
     let folder = root.join(to);
     std::fs::create_dir_all(&folder)?;
-    run_tool(std::process::Command::new("tar").arg("-xf").arg(&archive).arg("-C").arg(&folder), line, cancel)?;
+    let mut tar = std::process::Command::new("tar");
+    tar.arg("-xf").arg(&archive).arg("-C").arg(&folder);
+    if name.ends_with(".tar.gz") { tar.arg("--strip-components=1"); } // uv for Linux is inside one more folder
+    run_tool(&mut tar, line, cancel)?;
     let _ = std::fs::remove_file(archive);
     let _ = std::fs::remove_file(list);
     Ok(())
 }
+
+const UV: &str = if cfg!(windows) { "uv-x86_64-pc-windows-msvc.zip" } else { "uv-x86_64-unknown-linux-gnu.tar.gz" };
+const OLLAMA: &str = if cfg!(windows) { "ollama-windows-amd64.zip" } else { "ollama-linux-amd64.tar.zst" };
 
 pub fn install(root: &Path, progress: Progress, cancel: &AtomicBool) -> Result<()> {
     std::fs::create_dir_all(root).context("folder")?;
@@ -332,15 +354,15 @@ pub fn install(root: &Path, progress: Progress, cancel: &AtomicBool) -> Result<(
     for (name, text) in FILES {
         std::fs::write(root.join(name), text)?;
     }
-    let uv = exe(root.join("tools/uv"));
+    let uv = uv(root);
     if !uv.exists() {
         progress(2, "uv");
-        fetch_archive(root, "https://github.com/astral-sh/uv/releases/latest/download", "uv-x86_64-pc-windows-msvc.zip",
-                      "uv-x86_64-pc-windows-msvc.zip.sha256", "tools", cancel, &|t| progress(2, t))?;
+        fetch_archive(root, "https://github.com/astral-sh/uv/releases/latest/download", UV,
+                      &format!("{UV}.sha256"), "tools", cancel, &|t| progress(2, t))?;
     }
-    if !exe(root.join("ollama/ollama")).exists() {
+    if !ollama(root).exists() {
         progress(5, "Ollama");
-        fetch_archive(root, "https://github.com/ollama/ollama/releases/latest/download", "ollama-windows-amd64.zip",
+        fetch_archive(root, "https://github.com/ollama/ollama/releases/latest/download", OLLAMA,
                       "sha256sum.txt", "ollama", cancel, &|t| progress(8, t))?;
     }
     let tool = || { let mut c = std::process::Command::new(&uv); c.envs(environment(root, PORT)).current_dir(root); c };
@@ -352,7 +374,7 @@ pub fn install(root: &Path, progress: Progress, cancel: &AtomicBool) -> Result<(
         "-r", "requirements.txt", "--override", "overrides.txt"]), &|t| progress(40, t), cancel)?;
     progress(60, MODEL);
     let (server, port) = start_ollama(root)?;
-    run_tool(std::process::Command::new(exe(root.join("ollama/ollama"))).args(["pull", MODEL])
+    run_tool(std::process::Command::new(ollama(root)).args(["pull", MODEL])
         .envs(environment(root, port)), &|t| progress(70, t), cancel)?;
     progress(76, "Dicta");
     install_marks(root, &|t| progress(78, t), cancel)?;

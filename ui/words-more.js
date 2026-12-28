@@ -2,6 +2,11 @@
 // tests/words.mjs checks that none is missing. {} is replaced by a value.
 const MORE = {
   de: {
+    key_safe_mac: "Schlüssel liegen im Schlüsselbund von macOS, nicht in einer Datei. Lass bei Gemini die Abrechnung aus, dann entstehen nie Kosten.",
+    key_safe_linux: "Schlüssel liegen im Passwortspeicher des Systems, nicht in einer Datei. Lass bei Gemini die Abrechnung aus, dann entstehen nie Kosten.",
+    no_mic_linux: "Das virtuelle Mikrofon konnte nicht erstellt werden. Es braucht PulseAudio oder PipeWire und den Befehl pactl (Paket pulseaudio-utils).",
+    keys_note_mac: "Tastenkürzel funktionieren auch in Spielen. Reagieren sie nicht, erlaube die App in den macOS-Einstellungen unter Datenschutz & Sicherheit > Eingabeüberwachung und starte sie neu.",
+    keys_note_linux: "In einer X11-Sitzung funktionieren Tastenkürzel auch in Spielen. Unter Wayland funktionieren sie nur über manchen Programmen.",
     voices_note: "Die neue Stimme fehlt. Sie ist klarer, beginnt früher, und nur sie spricht Ukrainisch. Einmaliger Download von 2,4 GB, von Zyphra.",
     voices_get: "Neue Stimme laden",
     voices_done: "Die neue Stimme ist installiert. Du hörst sie beim nächsten Start der Übersetzung.",
@@ -172,6 +177,11 @@ const MORE = {
     e_limit: "Du hast dein Tageslimit erreicht.", e_busy: "Eine andere Aufgabe läuft noch.", e_running: "Beende zuerst die Übersetzung.", e_other: "Etwas ist schiefgelaufen.", open_settings: "Beheben", cap_hint: "Hier erscheinen Untertitel. Zum Verschieben ziehen.",
   },
   ja: {
+    key_safe_mac: "キーはファイルではなく macOS のキーチェーンに保存されます。Gemini は課金を設定しなければ、請求されることはありません。",
+    key_safe_linux: "キーはファイルではなくシステムのパスワード保管庫に保存されます。Gemini は課金を設定しなければ、請求されることはありません。",
+    no_mic_linux: "仮想マイクを作成できませんでした。PulseAudio または PipeWire と、pactl コマンド（pulseaudio-utils パッケージ）が必要です。",
+    keys_note_mac: "ショートカットはゲーム中も使えます。反応しない場合は、macOS の設定の「プライバシーとセキュリティ」>「入力監視」でこのアプリを許可し、再起動してください。",
+    keys_note_linux: "X11 セッションではゲーム中も使えます。Wayland では一部のプログラムの上でのみ動作します。",
     voices_note: "新しい音声がまだありません。より明瞭で早く話し始め、ウクライナ語を話せる唯一の音声です。Zyphra 製、一度だけ 2.4 GB をダウンロードします。",
     voices_get: "新しい音声をダウンロード",
     voices_done: "新しい音声をインストールしました。次に翻訳を開始すると使われます。",
@@ -342,6 +352,11 @@ const MORE = {
     e_limit: "設定した1日の上限に達しました。", e_busy: "別の処理がまだ実行中です。", e_running: "先に翻訳を停止してください。", e_other: "問題が発生しました。", open_settings: "修正", cap_hint: "ここに字幕が表示されます。ドラッグで移動できます。",
   },
   pl: {
+    key_safe_mac: "Klucze są w Pęku kluczy macOS, a nie w pliku. W Gemini nie włączaj płatności, a nigdy nie zapłacisz.",
+    key_safe_linux: "Klucze są w systemowym magazynie haseł, a nie w pliku. W Gemini nie włączaj płatności, a nigdy nie zapłacisz.",
+    no_mic_linux: "Nie udało się utworzyć wirtualnego mikrofonu. Potrzebny jest PulseAudio lub PipeWire oraz polecenie pactl (pakiet pulseaudio-utils).",
+    keys_note_mac: "Skróty działają też w grach. Jeśli nie reagują, zezwól aplikacji w ustawieniach macOS: Prywatność i ochrona > Monitorowanie wejścia, i uruchom ją ponownie.",
+    keys_note_linux: "W sesji X11 skróty działają też w grach. W sesji Wayland działają tylko nad niektórymi programami.",
     voices_note: "Brakuje nowego głosu. Jest wyraźniejszy, zaczyna mówić szybciej i tylko on mówi po ukraińsku. Jednorazowe pobranie 2,4 GB, od Zyphra.",
     voices_get: "Pobierz nowy głos",
     voices_done: "Nowy głos jest zainstalowany. Usłyszysz go przy następnym uruchomieniu tłumaczenia.",
@@ -512,6 +527,11 @@ const MORE = {
     e_limit: "Osiągnięto ustawiony limit dzienny.", e_busy: "Inne zadanie jeszcze trwa.", e_running: "Najpierw zatrzymaj tłumaczenie.", e_other: "Coś poszło nie tak.", open_settings: "Napraw", cap_hint: "Tu pojawią się napisy. Przeciągnij, aby przesunąć.",
   },
   ru: {
+    key_safe_mac: "Ключи хранятся в Связке ключей macOS, а не в файле. Не включайте оплату в Gemini, и с вас ничего не спишут.",
+    key_safe_linux: "Ключи хранятся в системном хранилище паролей, а не в файле. Не включайте оплату в Gemini, и с вас ничего не спишут.",
+    no_mic_linux: "Не удалось создать виртуальный микрофон. Нужен PulseAudio или PipeWire и команда pactl (пакет pulseaudio-utils).",
+    keys_note_mac: "Горячие клавиши работают и в играх. Если они не реагируют, разрешите приложение в настройках macOS: Конфиденциальность и безопасность > Мониторинг ввода, и перезапустите его.",
+    keys_note_linux: "В сеансе X11 горячие клавиши работают и в играх. В Wayland они работают только поверх некоторых программ.",
     voices_note: "Нет нового голоса. Он чётче, начинает говорить раньше, и только он говорит по-украински. Одна загрузка 2,4 ГБ, от Zyphra.",
     voices_get: "Скачать новый голос",
     voices_done: "Новый голос установлен. Он зазвучит при следующем запуске перевода.",
@@ -682,6 +702,11 @@ const MORE = {
     e_limit: "Достигнут заданный дневной лимит.", e_busy: "Другая задача ещё выполняется.", e_running: "Сначала остановите перевод.", e_other: "Что-то пошло не так.", open_settings: "Исправить", cap_hint: "Здесь появятся субтитры. Их можно перетащить.",
   },
   uk: {
+    key_safe_mac: "Ключі зберігаються у В’язці macOS, а не у файлі. Не вмикайте оплату в Gemini, і з вас нічого не спишуть.",
+    key_safe_linux: "Ключі зберігаються в системному сховищі паролів, а не у файлі. Не вмикайте оплату в Gemini, і з вас нічого не спишуть.",
+    no_mic_linux: "Не вдалося створити віртуальний мікрофон. Потрібен PulseAudio або PipeWire і команда pactl (пакет pulseaudio-utils).",
+    keys_note_mac: "Гарячі клавіші працюють і в іграх. Якщо вони не реагують, дозвольте програму в налаштуваннях macOS: Приватність і безпека > Моніторинг вводу, і перезапустіть її.",
+    keys_note_linux: "У сеансі X11 гарячі клавіші працюють і в іграх. У Wayland вони працюють лише поверх деяких програм.",
     voices_note: "Немає нового голосу. Він чіткіший, починає говорити раніше, і лише він говорить українською. Одне завантаження 2,4 ГБ, від Zyphra.",
     voices_get: "Завантажити новий голос",
     voices_done: "Новий голос встановлено. Він зазвучить під час наступного запуску перекладу.",

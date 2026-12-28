@@ -33,6 +33,11 @@ const WORDS = {
   key_shape: ["השירות דחה את המפתח, והוא גם לא נראה כמו מפתח של השירות הזה. מפתח כזה מתחיל בדרך כלל ב־\u2066{}\u2069.", "The service refused the key, and it does not look like one of its keys. They usually start with {}."],
   key_unsaved: ["המפתח לא נשמר.", "The key was not saved."],
   link_ok: ["נפתח בדפדפן. אם לא רואים אותו, הוא אולי מאחורי החלון הזה. הכתובת:", "Opened in your browser. If you do not see it, it may be behind this window. The address:"],
+  key_safe_mac: ["המפתחות נשמרים ב-Keychain של macOS, לא בקובץ. ב-Gemini, אל תחבר אמצעי תשלום לפרויקט ולא תחויב.", "Keys are kept in the macOS Keychain, not in a file. With Gemini, leave billing off and you are never charged."],
+  key_safe_linux: ["המפתחות נשמרים בכספת הסיסמאות של המערכת, לא בקובץ. ב-Gemini, אל תחבר אמצעי תשלום לפרויקט ולא תחויב.", "Keys are kept in your desktop's password store, not in a file. With Gemini, leave billing off and you are never charged."],
+  no_mic_linux: ["לא הצלחתי ליצור את המיקרופון הווירטואלי. צריך PulseAudio או PipeWire, ואת הפקודה pactl (חבילת pulseaudio-utils).", "The virtual microphone could not be made. It needs PulseAudio or PipeWire, and the command pactl (package pulseaudio-utils)."],
+  keys_note_mac: ["הקיצורים עובדים גם בתוך משחק. אם הם לא מגיבים, אשר את התוכנה בהגדרות macOS, תחת פרטיות ואבטחה > ניטור קלט, והפעל אותה מחדש.", "Hotkeys also work inside games. If they do not respond, allow the app in macOS settings under Privacy & Security > Input Monitoring, then restart it."],
+  keys_note_linux: ["הקיצורים עובדים גם בתוך משחק, כשנכנסים למחשב במצב X11. במצב Wayland הם עובדים רק מעל חלק מהתוכנות.", "Hotkeys also work inside games in an X11 session. In a Wayland session they work only above some programs."],
   link_windows: ["נפתחו ההגדרות של Windows.", "Windows settings opened."],
   link_failed: ["Windows לא הצליח לפתוח את הקישור. העתק אותו והדבק בדפדפן:", "Windows could not open the link. Copy it and paste it into your browser:"],
   copy: ["העתק", "Copy"], copied: ["הקישור הועתק.", "The link is copied."], copy_failed: ["לא הצלחתי להעתיק. סמן את הכתובת והעתק אותה:", "Could not copy. Select the address and copy it:"],
@@ -206,4 +211,13 @@ const UI_LANGS = [["he", "עברית", "il"], ["en", "English", "gb"], ["de", "D
 /** One sentence in the language of the window. English stands in for anything missing. */
 function sentence(ui, key) {
   return MORE[ui]?.[key] ?? WORDS[key]?.[ui === "he" ? 0 : 1];
+}
+
+/** The same sentence as it is true on this system: the program tells which one it is. */
+const ON_MAC = { key_safe: "key_safe_mac", keys_note: "keys_note_mac" };
+const ON_LINUX = { key_safe: "key_safe_linux", keys_note: "keys_note_linux", cable_none: "no_mic_linux", f_none: "no_mic_linux", e_no_cable: "no_mic_linux" };
+function sentenceOn(os, ui, key) {
+  if (os === "macos") return sentence(ui, ON_MAC[key] ?? key)?.replaceAll("Windows", "macOS");
+  if (os === "linux") return sentence(ui, ON_LINUX[key] ?? key)?.replaceAll("Windows", "Linux").replaceAll("VB-CABLE", "Rusty-Mic");
+  return sentence(ui, key);
 }

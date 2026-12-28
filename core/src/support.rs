@@ -69,9 +69,13 @@ pub fn dialog_open(_main: isize) -> bool {
     true
 }
 
+fn home() -> String {
+    std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap_or_default()
+}
+
 /// A name in the user's downloads that is not taken, for when Windows shows no dialog.
 pub fn free_name(name: &str) -> std::path::PathBuf {
-    let downloads = std::path::PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join("Downloads");
+    let downloads = std::path::PathBuf::from(home()).join("Downloads");
     free_name_in(&if downloads.is_dir() { downloads } else { settings::dir() }, name)
 }
 
@@ -88,8 +92,8 @@ pub fn report(s: &Settings) -> String {
     let have = |b: bool| if b { "yes" } else { "no" };
     let keys: Vec<String> = ["gemini", "openai", "palabra"].iter().map(|e| settings::key(e)).collect();
     let all = serde_json::to_value(s).unwrap_or_default();
-    let mut text = format!("{} {}\nWindows: {} ({})\nPortable: {}\n", settings::NAME, env!("CARGO_PKG_VERSION"),
-        sysinfo::System::os_version().unwrap_or_default(), std::env::consts::ARCH, have(settings::portable().is_some()));
+    let mut text = format!("{} {}\nSystem: {} ({})\nPortable: {}\n", settings::NAME, env!("CARGO_PKG_VERSION"),
+        sysinfo::System::long_os_version().unwrap_or_default(), std::env::consts::ARCH, have(settings::portable().is_some()));
     for i in check::local(&s.local_root()) { text += &format!("{}: {} {} {}\n", i.id, i.status, i.why, i.info); }
     text += &format!("Local engine installed: {}\nTrained voice: {}\n", have(local::installed(&s.local_root())), have(voice::trained().is_some()));
     text += &format!("Keys saved: Gemini {}, OpenAI {}, Palabra {}\n", have(!keys[0].is_empty()), have(!keys[1].is_empty()), have(!keys[2].is_empty()));
@@ -103,8 +107,7 @@ pub fn report(s: &Settings) -> String {
     };
     text += &format!("\n--- app.log ---\n{}\n\n--- training.log ---\n{}\n", log(&settings::dir().join("app.log"), 400), log(&voice::folder().join("training.log"), 80));
     let private: Vec<String> = keys.into_iter().chain([s.mic.clone(), s.virtual_out.clone(), s.headphones.clone()]).collect();
-    let home = std::env::var("USERPROFILE").unwrap_or_default();
-    clean(&text, &private, &home).replace('\n', "\r\n")
+    clean(&text, &private, &home()).replace('\n', "\r\n")
 }
 
 /// Without keys, the user's folder and name, and addresses.
@@ -113,10 +116,10 @@ fn clean(text: &str, private: &[String], home: &str) -> String {
     for p in private.iter().filter(|p| p.len() > 3) { text = text.replace(p.as_str(), "[hidden]"); }
     if !home.is_empty() {
         // Paths come with one, two or four backslashes, or with slashes.
-        let parts: Vec<String> = home.split('\\').map(regex_lite::escape).collect();
+        let parts: Vec<String> = home.split(['\\', '/']).map(regex_lite::escape).collect();
         let path = regex_lite::Regex::new(&format!("(?i){}", parts.join(r"[\\/]+"))).unwrap();
-        text = path.replace_all(&text, "%USERPROFILE%").into_owned();
-        if let Some(name) = home.rsplit('\\').next().filter(|n| n.len() > 2) {
+        text = path.replace_all(&text, "[home]").into_owned();
+        if let Some(name) = home.rsplit(['\\', '/']).next().filter(|n| n.len() > 2) {
             text = regex_lite::Regex::new(&format!(r"(?i)\b{}\b", regex_lite::escape(name))).unwrap().replace_all(&text, "[user]").into_owned();
         }
     }
@@ -147,7 +150,8 @@ mod tests {
             g C:\\Users\\dana\\AppData\\x h C:\\\\Users\\\\Dana\\\\x i c:/users/dana/x j dana's PC k AirPods of Dana l {}", "f".repeat(40));
         let out = clean(&text, &[key.into(), "AirPods of Dana".into(), String::new()], "C:\\Users\\dana");
         for bad in [key, "AIza", "AQ.", "sk-", "abc.def", "me@", "dana", "Dana", "AirPods", "ffff"] { assert!(!out.contains(bad), "{bad}: {out}"); }
-        assert!(out.contains("g %USERPROFILE%\\AppData\\x"), "{out}");
+        assert!(out.contains("g [home]\\AppData\\x"), "{out}");
+        assert_eq!(clean("a /home/dana/x b dana", &[], "/home/dana"), "a [home]/x b [user]");
         let all = serde_json::to_value(Settings::default()).unwrap();
         for name in SAFE { assert!(all.get(name).is_some(), "{name}"); }
     }
@@ -162,6 +166,7 @@ mod tests {
             std::fs::write(path, "").unwrap();
         }
         std::fs::remove_dir_all(&folder).unwrap();
+        #[cfg(windows)]
         assert!(!dialog_open(0));
     }
 

@@ -36,6 +36,16 @@ pub fn windows_version(build: u32) -> Item {
 }
 
 #[cfg(windows)]
+fn system() -> Item {
+    windows_version(build_number())
+}
+
+#[cfg(not(windows))]
+fn system() -> Item {
+    item("os", "ok", "", sysinfo::System::long_os_version().unwrap_or_else(|_| std::env::consts::OS.into()))
+}
+
+#[cfg(windows)]
 fn build_number() -> u32 {
     use windows_sys::Win32::System::Registry::*;
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
@@ -47,11 +57,6 @@ fn build_number() -> u32 {
     };
     if result != 0 { return 0; }
     String::from_utf16_lossy(&data).trim_end_matches('\0').parse().unwrap_or(0)
-}
-
-#[cfg(not(windows))]
-fn build_number() -> u32 {
-    0
 }
 
 /// Lines of `nvidia-smi --query-gpu=name,memory.total,driver_version`; the largest card counts.
@@ -171,7 +176,8 @@ pub fn passes_through(play: Want, record: Want) -> Item {
 
 /// Takes a few seconds. Translation must be stopped, and `add` is called after each result.
 pub fn run(s: &Settings, key: &str, runtime: &tokio::runtime::Handle, add: &dyn Fn(Item)) {
-    add(windows_version(build_number()));
+    add(system());
+    crate::virtual_mic::prepare();
     add(microphone(&s.mic));
     let (ins, outs) = (audio::list(true), audio::list(false));
     if audio::cable_playback(&outs).is_some() && audio::cable_recording(&ins).is_some() {

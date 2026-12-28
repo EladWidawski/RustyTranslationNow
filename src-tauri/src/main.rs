@@ -80,6 +80,7 @@ fn load(state: State<App>) -> Value {
         "portable": settings::portable().is_some(),
         "trained": voice::trained().is_some(),
         "version": env!("CARGO_PKG_VERSION"),
+        "os": std::env::consts::OS,
         "settings": s,
     })
 }
@@ -284,10 +285,12 @@ enum Ask { Save(&'static str), File, Folder }
 /// drive that does not answer. Then the user is told, and nothing waits for ever.
 fn choose(app: &AppHandle, ask: Ask, kind: &str) -> Answer<Option<std::path::PathBuf>> {
     let (tx, rx) = std::sync::mpsc::channel();
-    let (mut dialog, mut main) = (app.dialog().file(), 0);
+    #[cfg(windows)]
+    let main = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map_or(0, |h| h.0 as isize);
+    #[cfg(not(windows))]
+    let main = 0;
+    let mut dialog = app.dialog().file();
     if let Some(window) = app.get_webview_window("main") {
-        #[cfg(windows)]
-        { main = window.hwnd().map_or(0, |h| h.0 as isize); }
         dialog = dialog.set_parent(&window);
     }
     if !kind.is_empty() { dialog = dialog.add_filter(kind.to_uppercase(), &[kind]); }
@@ -627,13 +630,27 @@ fn open(app: AppHandle, name: String) -> Answer<Value> {
         "cable" => "https://vb-audio.com/Cable/",
         "driver" => "https://www.nvidia.com/Download/index.aspx",
         "releases" => support::RELEASES,
-        "sound" => "ms-settings:sound",
-        "privacy" => "ms-settings:privacy-microphone",
+        "sound" if cfg!(windows) => "ms-settings:sound",
+        "privacy" if cfg!(windows) => "ms-settings:privacy-microphone",
+        "sound" if cfg!(target_os = "macos") => "x-apple.systempreferences:com.apple.Sound-Settings.extension",
+        "privacy" if cfg!(target_os = "macos") => "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
+        "sound" | "privacy" => return Ok(sound_settings()),
         _ => return Err("link".into()),
     };
     let result = app.opener().open_url(url, None::<&str>);
     if let Err(e) = &result { log::error!("open {url}: {e}"); }
     Ok(json!({"url": url, "opened": result.is_ok(), "detail": result.err().map(words).unwrap_or_default()}))
+}
+
+/// Every Linux desktop has its own program for this. The name is shown when none of them is there.
+fn sound_settings() -> Value {
+    let programs = [("gnome-control-center", "sound"), ("systemsettings", "kcm_pulseaudio"), ("pavucontrol", "")];
+    let opened = programs.iter().any(|(program, page)| {
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+        if *program == "gnome-control-center" && !desktop.contains("GNOME") || *program == "systemsettings" && !desktop.contains("KDE") { return false; }
+        std::process::Command::new(program).args(Some(page).filter(|p| !p.is_empty())).spawn().is_ok()
+    });
+    json!({"url": "pavucontrol", "opened": opened, "detail": ""})
 }
 
 // ---- windows -----------------------------------------------------------------------------
@@ -733,6 +750,7 @@ fn main() {
         Ok(false) => {}
         Err(e) => log::error!("settings of LiveTranslate were not copied: {e:#}"),
     }
+    lt_core::virtual_mic::prepare();
     let s = Settings::load();
     let ui = s.ui.clone();
     let keys: hotkeys::Bindings = Arc::new(Mutex::new(s.hotkeys.clone()));
@@ -769,6 +787,8 @@ fn main() {
         })
         .build(tauri::generate_context!()).expect("the app could not start");
     app.run(|app, e| match e {
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => show_main(app), // a click on the icon in the Dock
         RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
         RunEvent::Exit => {
             let state: State<App> = app.state();

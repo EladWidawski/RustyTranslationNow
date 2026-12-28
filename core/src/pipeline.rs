@@ -210,6 +210,7 @@ struct Devices {
 
 impl Devices {
     fn open(s: &Settings) -> Result<Self> {
+        crate::virtual_mic::prepare();
         let mic = Input::open(Want::Named(&s.mic))?;
         let out = Output::open(Want::Virtual(&s.virtual_out))?;
         let monitor = if s.monitor {

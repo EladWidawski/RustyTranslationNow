@@ -71,7 +71,11 @@ pub const NAME: &str = "RustyTranslationNow";
 const OLD_NAME: &str = "LiveTranslate";
 
 fn data() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_default()
+    let from = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let home = || from("HOME").unwrap_or_default();
+    if cfg!(windows) { from("LOCALAPPDATA").unwrap_or_default() }
+    else if cfg!(target_os = "macos") { home().join("Library/Application Support") }
+    else { from("XDG_DATA_HOME").unwrap_or_else(|| home().join(".local/share")) }
 }
 
 pub fn dir() -> PathBuf {
@@ -128,7 +132,7 @@ fn take_over_from(old: &Path, new: &Path) -> Result<bool> {
 /// The languages of the window. English is for everyone else.
 pub const UI: [&str; 7] = ["he", "en", "de", "ja", "pl", "ru", "uk"];
 
-/// The language of Windows, for the first start.
+/// The language of the system, for the first start.
 fn system_ui() -> String {
     #[cfg(windows)]
     {
@@ -138,7 +142,15 @@ fn system_ui() -> String {
         UI.iter().find(|c| name.split('-').next() == Some(**c)).unwrap_or(&"en").to_string()
     }
     #[cfg(not(windows))]
-    { "en".into() }
+    {
+        // A Mac program that is opened from its icon has no LANG.
+        let mac = || std::process::Command::new("defaults").args(["read", "-g", "AppleLocale"]).output().ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+        let name = if cfg!(target_os = "macos") { mac() } else {
+            ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|n| std::env::var(n).ok().filter(|v| !v.is_empty()))
+        }.unwrap_or_default();
+        UI.iter().find(|c| name.split(['_', '-', '.']).next() == Some(**c)).unwrap_or(&"en").to_string()
+    }
 }
 
 impl Settings {
@@ -266,19 +278,24 @@ pub fn set_key(engine: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
-// Other systems are for development only: keys live until the app closes.
-#[cfg(not(windows))]
-static KEYS: std::sync::Mutex<BTreeMap<String, String>> = std::sync::Mutex::new(BTreeMap::new());
-
+/// Kept in the Keychain of macOS, or in the password store of the Linux desktop. Never in a file.
 #[cfg(not(windows))]
 pub fn key(engine: &str) -> String {
-    KEYS.lock().unwrap().get(engine).cloned().or_else(|| std::env::var("RUSTYTRANSLATIONNOW_TEST_KEY").ok()).unwrap_or_default()
+    match keyring::Entry::new(NAME, engine).and_then(|e| e.get_password()) {
+        Ok(key) => key,
+        Err(keyring::Error::NoEntry) => String::new(),
+        Err(e) => { log::warn!("the password store: {e}"); String::new() }
+    }
 }
 
 #[cfg(not(windows))]
 pub fn set_key(engine: &str, value: &str) -> Result<()> {
-    KEYS.lock().unwrap().insert(engine.into(), value.into());
-    Ok(())
+    let entry = keyring::Entry::new(NAME, engine)?;
+    if !value.is_empty() { return Ok(entry.set_password(value)?); }
+    match entry.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(e.into()),
+    }
 }
 
 /// Seconds sent to each cloud engine today. Counted here, not by the provider.

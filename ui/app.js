@@ -4,7 +4,7 @@ const { listen } = window.__TAURI__.event;
 const $ = (q, from = document) => from.querySelector(q);
 let A = {}, S = {}, tab = "engine", running = false, status = "stopped", checks = [], checking = false, full = [], fullOn = false, install = null, recording = false;
 
-const t = (key, value) => (sentence(S.ui, key) ?? key).replace("{}", value ?? "");
+const t = (key, value) => (sentenceOn(A.os, S.ui, key) ?? key).replace("{}", value ?? "");
 let devs = { inputs: [], outputs: [] }, hardware = null;
 const lang = code => A.langs.find(l => l.code === code) ?? A.langs[0];
 
@@ -80,7 +80,7 @@ async function copy(text) {
 const boxes = { source: "#said", target: "#heard", incoming: "#friends .speech" };
 function hints() {
   const empty = kind => { const box = $(boxes[kind]); return (!box.children.length || $(".hint", box)) && box; };
-  const mic = devs.virtual_mic?.replace(/ \(.*/, "") ?? "CABLE Output";
+  const mic = devs.virtual_mic?.replace(/ \(.*/, "") ?? { macos: "VB-Cable", linux: "Rusty-Mic" }[A.os] ?? "CABLE Output";
   empty("source")?.replaceChildren?.(el("ol", { class: "hint" }, ...["step1", "step2", "step3"].map(k => el("li", {}, t(k, mic)))));
   empty("target")?.replaceChildren?.(el("p", { class: "hint" }, t("hint_them")));
 }
@@ -505,6 +505,7 @@ function keyName(combo) {
   if (!combo) return t("none");
   return combo.split("+").map(p => {
     const n = +p;
+    if (p === "win") return { macos: "Cmd", linux: "Super" }[A.os] ?? "Win";
     if (!n) return p[0].toUpperCase() + p.slice(1);
     if (n >= 112 && n <= 135) return "F" + (n - 111);
     if (n >= 96 && n <= 105) return "Num " + (n - 96);

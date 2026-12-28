@@ -17,12 +17,18 @@ pub struct Device {
 pub const CABLE_DRIVER: &str = "VB-Audio Virtual Cable";
 
 /// The driver decides, because the user may rename the device. The names that VB-CABLE
-/// installs with are a second way to know it.
+/// installs with are a second way to know it. On a Mac it can also be BlackHole, and on Linux it is our own.
 pub fn is_cable(name: &str, driver: &str) -> bool {
     let n = name.to_lowercase();
     let known = CABLE_DRIVER.to_lowercase();
     driver.to_lowercase().contains(&known) || n.contains(&known)
         || n.contains("cable input") || n.contains("cable output") || n.contains("cable in ")
+        || n == "vb-cable" || n.starts_with("blackhole ") || n == "rusty-cable" || n == "rusty-mic"
+}
+
+/// Linux shows what each output plays as one more microphone. The user's voice is never recorded from there.
+fn is_monitor(d: &cpal::Device) -> bool {
+    cfg!(target_os = "linux") && d.id().is_ok_and(|i| i.to_string().ends_with(".monitor"))
 }
 
 fn name_of(d: &cpal::Device) -> (String, String) {
@@ -38,7 +44,7 @@ fn find_all(input: bool) -> Vec<(cpal::Device, Device)> {
     } else {
         host.output_devices().map(|d| d.collect()).unwrap_or_default()
     };
-    list.into_iter().filter_map(|d| {
+    list.into_iter().filter(|d| !input || !is_monitor(d)).filter_map(|d| {
         let (name, driver) = name_of(&d);
         (!name.is_empty()).then(|| {
             let info = Device { default: name == default, cable: is_cable(&name, &driver), name };
@@ -120,11 +126,26 @@ impl Input {
         Self::build(device, name, config)
     }
 
-    /// What this output device is playing (Windows only).
+    /// What this output device is playing.
     pub fn loopback(output: &str) -> Result<Self> {
         let (device, name) = pick(false, Want::Named(output))?;
+        #[cfg(target_os = "linux")]
+        {
+            let wanted = format!("{}.monitor", device.id()?);
+            let monitor = cpal::default_host().input_devices()?.find(|d| d.id().is_ok_and(|i| i.to_string() == wanted))
+                .ok_or_else(|| anyhow!("no_output"))?;
+            let config = monitor.default_input_config()?.config();
+            return Self::build(monitor, name, config);
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+        // On a Mac a headset can be one device with its microphone, and then the microphone would be recorded.
+        if cfg!(target_os = "macos") && device.supports_input() {
+            return Err(anyhow!("macOS cannot record what {name} plays, because it is also a microphone. Choose other headphones."));
+        }
         let config = device.default_output_config()?.config();
         Self::build(device, name, config)
+        }
     }
 
     fn build(device: cpal::Device, name: String, config: cpal::StreamConfig) -> Result<Self> {

@@ -28,6 +28,10 @@ pub fn copy(text: &str) -> anyhow::Result<()> {
 }
 
 #[cfg(not(windows))]
-pub fn copy(_text: &str) -> anyhow::Result<()> {
-    anyhow::bail!("Windows only")
+pub fn copy(text: &str) -> anyhow::Result<()> {
+    // On Linux the text lives only as long as the program that offers it, so this is kept.
+    static BOARD: std::sync::Mutex<Option<arboard::Clipboard>> = std::sync::Mutex::new(None);
+    let mut board = BOARD.lock().unwrap_or_else(|e| e.into_inner());
+    if board.is_none() { *board = Some(arboard::Clipboard::new()?); }
+    Ok(board.as_mut().unwrap().set_text(text)?)
 }

@@ -14,6 +14,7 @@ pub mod rename;
 pub mod settings;
 pub mod support;
 pub mod transcript;
+pub mod virtual_mic;
 pub mod voice;
 
 /// Runs `work` to its end from ordinary code. Window commands already run inside a runtime, where

@@ -1,6 +1,6 @@
 [package]
 name = "rustytranslationnow"
-version = "2.2.0"
+version = "2.3.0"
 description = "RustyTranslationNow"
 edition = "2021"
 
@@ -18,7 +18,7 @@ lt-core = { path = "../core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 simplelog = { version = "0.12", default-features = false }
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
 base64 = "0.22"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
