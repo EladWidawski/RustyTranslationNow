@@ -133,7 +133,7 @@ jobs:
 
   mac:
     timeout-minutes: 60
-    runs-on: macos-15
+    runs-on: macos-latest
     defaults:
       run:
         shell: bash
