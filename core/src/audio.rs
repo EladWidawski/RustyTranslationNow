@@ -120,7 +120,7 @@ fn prompt(format: cpal::SupportedStreamConfig) -> cpal::StreamConfig {
     config
 }
 
-/// A stream of a device, closed when dropped. Closing can take two seconds on Linux, and a call does not wait for it.
+/// A stream of a device, closed when dropped. On Linux closing waits for the sound server, and a call does not wait for that.
 struct Open(Option<cpal::Stream>);
 
 impl Drop for Open {

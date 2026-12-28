@@ -97,12 +97,13 @@ mod tests {
     #[ignore]
     fn live_opens_and_closes_many_times() {
         super::ensure().unwrap();
+        // A sound server that rests needs up to two seconds to wake.
         for n in 0..20 {
             let start = std::time::Instant::now();
             let result = crate::check::passes_through(Want::Cable, Want::Cable);
             assert_eq!(result.status, "ok", "{n}: {result:?}");
             println!("{n}: {:.2} s", start.elapsed().as_secs_f32());
-            assert!(start.elapsed().as_secs_f32() < 1.9, "{n}: slow");
+            assert!(start.elapsed().as_secs_f32() < 4.0, "{n}: slow");
         }
     }
 }
